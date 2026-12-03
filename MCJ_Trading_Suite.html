@@ -1713,6 +1713,51 @@ td.pos-srt select option { background:#fff; color:var(--text1); }
 .wk-inp:focus { outline:none; border-color:var(--navy); }
 
 /* ══════════════════════════════
+   MY STRATEGY AND EDGE TAB
+   All classes prefixed sg- ; content lives in STRATEGY_STATS (JS).
+══════════════════════════════ */
+.sg-wrap { display:flex; flex-direction:column; gap:14px; }
+.sg-card { background:#fff; border:1px solid var(--border2); border-radius:6px; overflow:hidden; }
+.sg-hdr {
+  background:var(--navy); color:#fff; font-size:10px; font-weight:700;
+  letter-spacing:.11em; text-transform:uppercase; padding:8px 13px;
+  display:flex; justify-content:space-between; align-items:baseline; gap:10px;
+}
+.sg-sub { color:#92A2BE; font-size:10.5px; font-weight:400; letter-spacing:normal; text-transform:none; text-align:right; }
+.sg-body { padding:12px 13px; font-size:13.5px; color:var(--text1); line-height:1.5; }
+.sg-lead { font-size:16px; font-weight:700; color:var(--text1); margin-bottom:4px; }
+.sg-p { margin:0; }
+.sg-grey { font-size:12px; color:var(--text3); margin-top:6px; }
+.sg-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--border2); border-top:1px solid var(--border2); }
+.sg-stat { background:#fff; padding:10px 13px; }
+.sg-stat-lbl { font-size:9.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); margin-bottom:3px; }
+.sg-stat-val { font-size:17px; font-weight:700; font-family:'DM Mono',monospace; color:var(--text1); }
+.sg-row { display:flex; align-items:flex-start; gap:10px; padding:9px 13px; border-top:1px solid var(--border2); }
+.sg-row:first-child { border-top:none; }
+.sg-row input[type=checkbox] { margin:2px 0 0; width:15px; height:15px; accent-color:var(--navy); cursor:pointer; flex-shrink:0; }
+label.sg-row { cursor:pointer; }
+.sg-num {
+  width:19px; height:19px; border-radius:4px; background:var(--navy); color:#fff;
+  font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.sg-title { font-size:13.5px; font-weight:700; color:var(--text1); }
+.sg-desc { font-size:12px; color:var(--text3); margin-top:1px; }
+.sg-row.done .sg-title { text-decoration:line-through; color:var(--text3); }
+.sg-pill { display:inline-block; font-size:10.5px; font-weight:700; padding:0 6px; border-radius:9px; margin-left:2px; }
+.sg-pill.green { background:#E6F2EA; color:#2F7A51; }
+.sg-pill.amber { background:#FBF2DF; color:#B0791C; }
+.sg-pill.red   { background:#FBEAEA; color:#BC3232; }
+.sg-pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:719px) { .sg-pair { grid-template-columns:1fr; } .sg-stats { grid-template-columns:repeat(2,1fr); } }
+.sg-callout { border-left:3px solid #B0791C; background:#FBF2DF; padding:8px 11px; margin-top:10px; font-size:12.5px; color:var(--text1); }
+.sg-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 13px; border-top:1px solid var(--border2); font-size:13px; color:var(--text1); }
+.sg-kv:first-child { border-top:none; }
+.sg-kv-val { font-family:'DM Mono',monospace; font-weight:700; white-space:nowrap; text-align:right; }
+.sg-kv-val.neg { color:var(--red); }
+.sg-tag { display:inline-block; font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; padding:0 5px; border-radius:3px; background:#E6F2EA; color:#2F7A51; margin-left:6px; vertical-align:1px; }
+.sg-footer { font-size:12px; color:var(--text3); line-height:1.5; padding:2px 2px 6px; }
+
+/* ══════════════════════════════
    POINTS CONFIG TAB
 ══════════════════════════════ */
 .cfg-crit-row {
@@ -2271,6 +2316,7 @@ body{padding-top:38px !important}
   <button class="nav-tab" onclick="showTab('prep',this)">Analysis prep</button>
   <button class="nav-tab" onclick="showTab('risk',this)">Risk manager</button>
   <button class="nav-tab" onclick="showTab('weekly',this)">Weekly view</button>
+  <button class="nav-tab" onclick="showTab('strategy',this)">My Strategy and Edge</button>
   <button class="nav-tab" onclick="showTab('config',this)">Points config</button>
   <button class="nav-tab" onclick="showTab('settings',this)">Settings</button>
   <button class="nav-tab" onclick="showTab('legends',this)">Legends</button>
@@ -2536,6 +2582,16 @@ body{padding-top:38px !important}
         <textarea id="wk-notes" style="width:100%;min-height:90px;font-size:13px;padding:8px;border:1px solid var(--border2);border-radius:var(--r);background:var(--white);color:var(--text1);font-family:inherit;resize:vertical;line-height:1.5" placeholder="Notes from the week…" oninput="saveAll()"></textarea>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     MY STRATEGY AND EDGE TAB — rendered by renderStrategyTab()
+     from STRATEGY_STATS. Checkboxes are not persisted.
+══════════════════════════════════════════════════════ -->
+<div id="panel-strategy" class="panel">
+  <div class="page">
+    <div id="strategy-root" class="sg-wrap"></div>
   </div>
 </div>
 
@@ -3391,7 +3447,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.08.23-prepsession-b';
+window.MCJ_VERSION = '2026.12.03-strategy';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -6478,6 +6534,155 @@ function updateWeekly() {
 }
 
 /* ══════════════════════════════
+   MY STRATEGY AND EDGE TAB
+   Every number and line of copy lives in STRATEGY_STATS so content
+   changes never touch markup. Strings may contain <b> (trusted, authored
+   here). Checkboxes toggle only and are DELIBERATELY NOT PERSISTED: this
+   is a pre-trade walk-through, not a record — per-pair scoring lives in
+   the Checklist tab. The three rules (Patience/Rules/Trend) are in the
+   MY RULES bar and are not repeated here.
+══════════════════════════════ */
+var STRATEGY_STATS = {
+  edge: {
+    title: 'My edge',
+    lead: 'I lose small and often. I win big and rarely.',
+    line: 'Wins are <b>2.6×</b> the losses, so only <b>4 in 10</b> need to work.',
+    stats: [
+      { label: 'Avg win',      value: '$229' },
+      { label: 'Avg loss',     value: '$88' },
+      { label: 'Breakeven WR', value: '36%' },
+      { label: 'Trades/week',  value: '2–3' }
+    ]
+  },
+  setup: {
+    title: 'The setup',
+    subtitle: 'all seven, before you click',
+    steps: [
+      { title: 'D1 and H4 — which way?',
+        desc: 'Both agree [[green:0.5%]] · Disagree [[amber:0.25%]] · Neither [[red:no trade]]' },
+      { title: 'H4 change of character confirmed',
+        desc: 'Closed through the level. A wick is a sweep, not a break.' },
+      { title: 'Zone is good',
+        desc: 'Fresh · origin · price left it decisively' },
+      { title: '15-minute break and retest',
+        desc: 'Wait for it. A touch is not an entry.' },
+      { title: 'Stop is beyond the zone',
+        desc: '2× M15 structure. Never inside the zone.' },
+      { title: 'Target is the best zone, not the nearest',
+        desc: 'Same freshness test as step 3' },
+      { title: 'R:R at least 2',
+        desc: 'Measured to the target zone, from the real stop' }
+    ]
+  },
+  exit: {
+    title: 'Exit',
+    line: '<b>H1 market structure reversal.</b> Not a fixed target.',
+    callout: '8 of 8 winners when this was used. Three green-to-red trades last month when it wasn’t.'
+  },
+  missed: {
+    title: 'If you miss the entry',
+    line: 'The setup stays live. Price comes back. <b>Wait for the same confirmation again.</b>',
+    sub: 'Dies when: the level breaks · H4 flips · third touch'
+  },
+  never: {
+    title: 'Never',
+    subtitle: 'none of these has a profitable month',
+    rows: [
+      { label: 'Trade against D1 or H4',             value: '−$2,881' },
+      { label: 'Enter on the touch, no confirmation', value: '−$2,282' },
+      { label: 'Trade while desperate for a win',    value: '−$1,928' },
+      { label: 'Put the stop inside the zone',       value: '17 losses, 0 wins' },
+      { label: 'Re-enter straight after a stop-out', value: '11% work' }
+    ]
+  },
+  sizing: {
+    title: 'Sizing',
+    rows: [
+      { label: 'D1 and H4 agree',       value: '0.5%' },
+      { label: 'D1 vs H4 disagree',     value: '0.25%', tag: 'take it' },
+      { label: 'Continuation zone',     value: '0.25%' },
+      { label: 'Daily stop',            value: '1%' },
+      { label: 'Weekly stop',           value: '3%' }
+    ]
+  },
+  friday: {
+    title: 'Friday check',
+    items: [
+      'Win rate above 36%?',
+      'Avg win at least 2.5× avg loss?',
+      'Every trade with the D1 trend?',
+      'Every stop outside the zone?'
+    ]
+  },
+  /* Keep the window worded relative to London open, never as a clock time:
+     Melbourne and London shift daylight saving in opposite directions. */
+  footer: 'Window: the hour before London open. Eight pairs: GBP/USD · NZD/JPY · GBP/NZD · USD/CAD · EUR/CAD · NZD/CAD · USD/CHF · XAU/USD'
+};
+
+var _strategyRendered = false;
+function renderStrategyTab() {
+  var root = document.getElementById('strategy-root');
+  if (!root || _strategyRendered) return;   // render once; ticks survive tab switches, not reloads
+  var S = STRATEGY_STATS;
+
+  function card(title, subtitle, body) {
+    return '<div class="sg-card"><div class="sg-hdr"><span>' + title + '</span>' +
+      (subtitle ? '<span class="sg-sub">' + subtitle + '</span>' : '') +
+      '</div>' + body + '</div>';
+  }
+  function pills(s) {
+    return s.replace(/\[\[(green|amber|red):([^\]]+)\]\]/g, '<span class="sg-pill $1">$2</span>');
+  }
+  function checkRow(inner, strike) {
+    return '<label class="sg-row"><input type="checkbox"' +
+      (strike ? ' onchange="this.parentNode.classList.toggle(\'done\', this.checked)"' : '') + '>' + inner + '</label>';
+  }
+  function kv(label, value, cls, tag) {
+    return '<div class="sg-kv"><span>' + label + (tag ? '<span class="sg-tag">' + tag + '</span>' : '') +
+      '</span><span class="sg-kv-val' + (cls ? ' ' + cls : '') + '">' + value + '</span></div>';
+  }
+
+  var html = '';
+
+  /* 1. My edge */
+  html += card(S.edge.title, '',
+    '<div class="sg-body"><div class="sg-lead">' + S.edge.lead + '</div><p class="sg-p">' + S.edge.line + '</p></div>' +
+    '<div class="sg-stats">' + S.edge.stats.map(function(s){
+      return '<div class="sg-stat"><div class="sg-stat-lbl">' + s.label + '</div><div class="sg-stat-val">' + s.value + '</div></div>';
+    }).join('') + '</div>');
+
+  /* 2. The setup */
+  html += card(S.setup.title, S.setup.subtitle,
+    '<div>' + S.setup.steps.map(function(st, i){
+      return checkRow('<span class="sg-num">' + (i + 1) + '</span><span><div class="sg-title">' + st.title +
+        '</div><div class="sg-desc">' + pills(st.desc) + '</div></span>', true);
+    }).join('') + '</div>');
+
+  /* 3 & 4. Exit | If you miss the entry */
+  html += '<div class="sg-pair">' +
+    card(S.exit.title, '', '<div class="sg-body"><p class="sg-p">' + S.exit.line + '</p><div class="sg-callout">' + S.exit.callout + '</div></div>') +
+    card(S.missed.title, '', '<div class="sg-body"><p class="sg-p">' + S.missed.line + '</p><div class="sg-grey">' + S.missed.sub + '</div></div>') +
+    '</div>';
+
+  /* 5. Never */
+  html += card(S.never.title, S.never.subtitle,
+    '<div>' + S.never.rows.map(function(r){ return kv(r.label, r.value, 'neg'); }).join('') + '</div>');
+
+  /* 6 & 7. Sizing | Friday check */
+  html += '<div class="sg-pair">' +
+    card(S.sizing.title, '', '<div>' + S.sizing.rows.map(function(r){ return kv(r.label, r.value, '', r.tag); }).join('') + '</div>') +
+    card(S.friday.title, '', '<div>' + S.friday.items.map(function(t){
+      return checkRow('<span style="font-size:13px;color:var(--text1)">' + t + '</span>', false);
+    }).join('') + '</div>') +
+    '</div>';
+
+  html += '<div class="sg-footer">' + S.footer + '</div>';
+
+  root.innerHTML = html;
+  _strategyRendered = true;
+}
+
+/* ══════════════════════════════
    TAB SWITCHING
 ══════════════════════════════ */
 function showTab(id, el) {
@@ -6492,6 +6697,7 @@ function showTab(id, el) {
   el.classList.add('on');
   if (id === 'prep')   renderPrepGrid();
   if (id === 'config') renderConfigRows();
+  if (id === 'strategy') renderStrategyTab();
 }
 
 /* ══════════════════════════════
