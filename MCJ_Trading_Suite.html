@@ -3489,7 +3489,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.08-setupcodes-d';
+window.MCJ_VERSION = '2026.12.09-fxsync';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -3963,6 +3963,10 @@ function saveFocus() {
   var el = document.getElementById('weekly-focus');
   if (!el) return;
   var st = getState(); st.weeklyFocus = el.value; ls('fx_state', st);
+  /* Weekly Focus lives in fx_state, so it must queue a sync like every
+     other fx_state write. Without this it only reached other devices by
+     accident, whenever an unrelated saveAll() happened to push fx_state. */
+  if (typeof syncOnStateSaved === 'function') syncOnStateSaved();
 }
 
 /* ── TOGGLE COLLAPSE ── */
@@ -8367,7 +8371,12 @@ function syncPull(opts) {
       var hasPendingLocal = Object.keys(SYNC_QUEUE).length > 0;
 
       if (opts.force || !localLastPulled || !hasPendingLocal) {
-        // Safe to overwrite local state with remote
+        /* Pause queueing across the apply AND the re-render. restoreState()
+           and restoreFocus() below write fx_state and the focus notes back
+           to localStorage, which queued them as fresh "local edits" - so the
+           next pull reported phantom unsaved changes and offered to discard
+           them. syncApplyRemoteByKey pauses only around its own writes. */
+        window.SYNC_PAUSED = true;
         syncApplyRemoteByKey(d.byKey || {});
         localStorage.setItem(SYNC_KEY_LAST, new Date().toISOString());
         SYNC_LAST_ERROR = null;
@@ -8388,11 +8397,13 @@ function syncPull(opts) {
         if (typeof restoreFocus === 'function') restoreFocus();
         // Refresh Rules Banner if visible (driven by journal data, not synced, but cheap)
         if (typeof refreshRulesBanner === 'function') refreshRulesBanner();
+        window.SYNC_PAUSED = false;
       } else {
         // Local pending changes exist — ask user
         if (confirm('Local unsaved changes detected. Cloud was last updated ' + (remoteTs || 'unknown') +
                     '.\n\nOK = discard local changes and use cloud.\nCancel = keep local changes (they will sync on next push).')) {
           SYNC_QUEUE = {};
+          window.SYNC_PAUSED = true;          /* same reason as above */
           syncApplyRemoteByKey(d.byKey || {});
           localStorage.setItem(SYNC_KEY_LAST, new Date().toISOString());
           updateSyncIndicator('idle', 'Synced ' + syncFormatTime(new Date().toISOString()),
@@ -8402,6 +8413,8 @@ function syncPull(opts) {
           if (typeof renderSessSummary === 'function') renderSessSummary();
           if (typeof renderTrackerDays === 'function') renderTrackerDays();
           if (typeof restoreState === 'function') restoreState();
+          if (typeof restoreFocus === 'function') restoreFocus();
+          window.SYNC_PAUSED = false;
         } else {
           updateSyncIndicator('idle', 'Synced (local kept)', 'Local changes preserved — will push on next save');
         }
@@ -8409,6 +8422,7 @@ function syncPull(opts) {
       }
     })
     .catch(function(err){
+      window.SYNC_PAUSED = false;   /* never leave queueing disabled on error */
       SYNC_LAST_ERROR = String(err);
       updateSyncIndicator('error', 'Sync error', String(err));
       if (opts.cb) opts.cb({ ok:false, error: String(err) });
