@@ -599,19 +599,41 @@
     } catch (e) { return null; }
   }
 
-  /* Mirrors isSupersededStreak() in mcj-alerts.html: a past streak warning
-     that is higher than the CURRENT streak is history, not live guidance. */
   function streakFromMessage(msg) {
     var m = /^\s*(\d+)\s+consecutive losses/.exec(String(msg || ""));
     return m ? parseInt(m[1], 10) : null;
   }
 
+  /* A streak alert whose number EXCEEDS the current streak is over: a win has
+     happened since, so it is no longer a consecutive run. It is removed here
+     rather than greyed out - a "5 consecutive losses" card sitting above a
+     status strip reading "Loss streak 0" is not information, it is noise.
+
+     Equal is NOT superseded: a "2 consecutive losses" alert while the streak
+     stands at 2 is live. Nor is lower: a 2 while the streak is 5 means the run
+     escalated rather than cleared, and those are merged into one episode
+     below, not dropped.
+
+     mcj-alerts.html keeps the full history, including superseded runs, so
+     nothing is lost - this only governs the in-Suite Activity panel. */
   function isSupersededStreak(a) {
     if (!a || a.type !== "loss_streak") return false;
     if (!LIVE || typeof LIVE.streak !== "number") return false;
-    var n = streakFromMessage(a.message);
-    if (n === null) return false;
+    // The Worker's numeric field is authoritative when present; the message is
+    // the fallback for alerts stored before that field existed.
+    var n = (typeof a.streak === "number") ? a.streak : streakFromMessage(a.message);
+    if (n === null) return false;      // unparseable: never drop it silently
     return n > LIVE.streak;
+  }
+
+  /* Backstop for every other alert type. A daily-drawdown or weekly alert from
+     three weeks ago is history too, it just has no streak number to test. */
+  var ALERT_MAX_AGE_DAYS = 7;
+
+  function isExpiredAlert(a) {
+    var t = a && a.triggered_at ? new Date(a.triggered_at).getTime() : NaN;
+    if (!isFinite(t)) return false;    // unparseable date: keep it
+    return (Date.now() - t) > ALERT_MAX_AGE_DAYS * 86400000;
   }
 
   function isStaleDayAlert(a) {
@@ -624,14 +646,82 @@
   // Every alert consumer goes through this, so the count on the button and
   // the list in the panel can never disagree.
   function visibleAlerts() {
-    return ((LIVE && LIVE._alerts) || []).filter(function (a) { return !isStaleDayAlert(a); });
+    return ((LIVE && LIVE._alerts) || []).filter(function (a) {
+      return !isStaleDayAlert(a) && !isSupersededStreak(a) && !isExpiredAlert(a);
+    });
+  }
+
+  /* ── Streak episode grouping ──────────────────────────────────────────
+     Ported from mcj-alerts.html, which has had this since the panel was
+     written; the in-Suite copy never got it, which is why one bad run showed
+     up as four near-identical cards and crowded out everything else.
+
+     One run of losses fires one alert per escalation step (2, 3, 4, 5).
+     Collapse each run into ONE item carrying the peak plus the path.
+
+     Episode id comes from the Worker when present. For older alerts stored
+     before that field existed, the number sequence alone is sufficient:
+     recalculateRisk() only fires when streak > last_alerted_streak, and
+     last_alerted_streak resets to 0 on any win. So every new run starts at
+     the threshold (2), and any increase means no win has happened since -
+     the same run continued.
+
+     A time gap is deliberately NOT used. Swing trades sit days apart, so a 4
+     on Wednesday becoming a 5 the following Tuesday is one run, not two. */
+  function groupStreakEpisodes(alerts) {
+    var streaks = alerts.filter(function (a) { return a.type === "loss_streak"; })
+      .sort(function (x, y) { return new Date(x.triggered_at) - new Date(y.triggered_at); });
+    var others = alerts.filter(function (a) { return a.type !== "loss_streak"; });
+
+    var episodes = [], cur = null, prevN = null, prevEp = null;
+
+    streaks.forEach(function (a) {
+      var n  = (typeof a.streak === "number") ? a.streak : streakFromMessage(a.message);
+      var ep = (typeof a.episode === "number") ? a.episode : null;
+
+      var isNew;
+      if (ep !== null && prevEp !== null)   isNew = (ep !== prevEp);   // authoritative
+      else if (cur === null)                isNew = true;
+      else if (n === null || prevN === null) isNew = true;             // unparseable: never merge
+      else if (n <= prevN)                  isNew = true;              // number did not climb
+      else                                  isNew = false;             // still climbing = same run
+
+      if (isNew) { cur = { items: [], peak: a, peakN: n }; episodes.push(cur); }
+      cur.items.push(a);
+      if (n !== null && (cur.peakN === null || n >= cur.peakN)) { cur.peak = a; cur.peakN = n; }
+
+      prevN = n; prevEp = ep;
+    });
+
+    return { episodes: episodes.reverse(), others: others };   // newest episode first
+  }
+
+  /* One entry per situation, newest first - what the panel renders and what
+     the button counts, so an escalating run reads as 1, not 4. */
+  function alertItems() {
+    var g = groupStreakEpisodes(visibleAlerts());
+    var items = g.others.map(function (a) { return { alert: a, episode: null }; });
+    g.episodes.forEach(function (e) { items.push({ alert: e.peak, episode: e }); });
+    return items.sort(function (x, y) {
+      return new Date(y.alert.triggered_at) - new Date(x.alert.triggered_at);
+    });
+  }
+
+  /* "escalated 2 → 3 → 4 → 5" for a multi-step run; nothing for a single. */
+  function escalationPath(ep) {
+    if (!ep || ep.items.length < 2) return "";
+    var ns = [];
+    ep.items.forEach(function (a) {
+      var n = (typeof a.streak === "number") ? a.streak : streakFromMessage(a.message);
+      if (n !== null && ns[ns.length - 1] !== n) ns.push(n);
+    });
+    return ns.length < 2 ? "" : "escalated " + ns.join(" → ");
   }
 
   function updateButton() {
     var b = document.getElementById("mcj-activity-btn");
     if (!b) return;
-    var alerts = visibleAlerts();
-    var n = alerts.length;
+    var n = alertItems().length;
     b.innerHTML = "Activity <strong style=\"color:" + (n ? "var(--red)" : "var(--navy)") +
       "\">" + (n ? n : "0") + "</strong>";
   }
@@ -649,7 +739,7 @@
       document.body.appendChild(el);
     }
 
-    var alerts = visibleAlerts();
+    var items = alertItems();
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
       '<strong style="font-size:13px">MCJ Activity</strong>' +
       '<span style="margin-left:auto;display:flex;align-items:center;gap:10px">' +
@@ -658,23 +748,27 @@
       '<span style="cursor:pointer;opacity:.5;font-size:16px" onclick="mcjCloseActivity()">&times;</span></span></div>';
 
     h += '<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;opacity:.55;margin-bottom:5px">Alerts</div>';
-    if (!alerts.length) {
+    if (!items.length) {
       h += '<div style="opacity:.5;padding:4px 0 10px">No alerts. Rules are being followed.</div>';
     } else {
-      alerts.slice(0, 15).forEach(function (a) {
-        var resolved = isSupersededStreak(a);
-        var col = resolved ? "#94A3B8"
-                : a.severity === "critical" ? "#B91C1C"
-                : a.severity === "warning" ? "#B45309" : "#475569";
+      items.slice(0, 15).forEach(function (it) {
+        var a   = it.alert;
+        var col = a.severity === "critical" ? "#B91C1C"
+                : a.severity === "warning"  ? "#B45309" : "#475569";
+        var path  = escalationPath(it.episode);
+        var count = it.episode && it.episode.items.length > 1
+          ? '<span style="margin-left:7px;font-size:9.5px;font-weight:700;padding:1px 7px;' +
+            'border-radius:20px;background:#E2E8F0;color:#475569">' + it.episode.items.length + ' alerts</span>'
+          : '';
+        // Span the run: first alert of the episode through the peak.
+        var when = (it.episode && it.episode.items.length > 1)
+          ? fmtTime(it.episode.items[0].triggered_at) + ' \u2192 ' + fmtTime(a.triggered_at)
+          : fmtTime(a.triggered_at);
         h += '<div style="padding:6px 8px;margin-bottom:4px;border-left:3px solid ' + col +
-          ';background:' + (resolved ? '#F1F5F9' : '#F8FAFC') + ';border-radius:4px' +
-          (resolved ? ';opacity:.75' : '') + '">' +
-          '<div style="color:' + col + ';font-weight:600">' + esc(a.message) +
-          (resolved ? '<span style="margin-left:7px;font-size:9.5px;font-weight:700;text-transform:uppercase;' +
-                      'letter-spacing:.04em;padding:1px 7px;border-radius:20px;background:#94A3B8;color:#fff">resolved</span>' : '') +
-          '</div>' +
-          '<div style="opacity:.5;font-size:10.5px">' + fmtTime(a.triggered_at) +
-          (resolved && LIVE ? ' \u00b7 streak now ' + LIVE.streak : '') + '</div></div>';
+          ';background:#F8FAFC;border-radius:4px">' +
+          '<div style="color:' + col + ';font-weight:600">' + esc(a.message) + count + '</div>' +
+          (path ? '<div style="opacity:.6;font-size:10.5px;margin-top:1px">' + esc(path) + '</div>' : '') +
+          '<div style="opacity:.5;font-size:10.5px">' + when + '</div></div>';
       });
     }
 
