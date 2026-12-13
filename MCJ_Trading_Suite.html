@@ -1253,6 +1253,99 @@ body {
   text-transform: uppercase; letter-spacing: 0.06em;
   margin-bottom: 6px;
 }
+/* ── PAIR CARD ────────────────────────────────────────────────────────
+   One dialog for prep + direction + order type. Nothing collapses: three
+   numbered sections, one scroll, one Save. */
+.pc-summ { display:flex; background:var(--bg2); border-bottom:1px solid var(--border); }
+.pc-summ > div { flex:1; padding:8px 12px; border-right:1px solid var(--border); }
+.pc-summ > div:last-child { border-right:none; }
+.pc-summ .k {
+  font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+  color:var(--text3); margin-bottom:3px;
+}
+.pc-summ .v { font-size:12px; font-weight:700; color:var(--text1); }
+.pc-summ .v.ok   { color:#1E8449; }
+.pc-summ .v.bear { color:var(--red); }
+.pc-summ .v.todo { color:var(--text3); font-weight:500; font-style:italic; }
+
+.pc-sec { border-bottom:1px solid var(--border); }
+.pc-sec:last-child { border-bottom:none; }
+.pc-sec-h {
+  display:flex; align-items:center; gap:9px; padding:8px 14px;
+  background:var(--bg2); border-bottom:1px solid var(--border);
+}
+.pc-sec-n {
+  width:18px; height:18px; border-radius:50%; background:var(--navy); color:#fff;
+  font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;
+  flex:0 0 18px;
+}
+.pc-sec-n.done { background:#1E8449; }
+.pc-sec-t    { font-size:12.5px; font-weight:700; flex:1; }
+.pc-sec-meta { font-size:11px; color:var(--text3); }
+.pc-sec-b    { padding:10px 14px 13px; }
+
+.pc-mini {
+  font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+  color:var(--text3); margin:12px 0 5px; display:flex; align-items:center; gap:8px;
+}
+.pc-sec-b > .pc-mini:first-child { margin-top:0; }
+.pc-mini .reg { font-weight:400; text-transform:none; letter-spacing:0; }
+.pc-mini .acts { margin-left:auto; display:flex; gap:5px; }
+.pc-act {
+  font-size:10px; font-weight:600; letter-spacing:0; text-transform:none;
+  padding:3px 9px; border-radius:5px; border:1px solid var(--border2);
+  background:var(--white); color:var(--text2); cursor:pointer;
+}
+.pc-act:hover { border-color:var(--navy); color:var(--navy); }
+.pc-act.desel:hover { border-color:var(--red); color:var(--red); }
+
+.pc-sess { display:flex; gap:6px; }
+.pc-sess-b {
+  flex:1; padding:9px; border-radius:6px; font-size:12px; font-weight:600;
+  border:1px solid var(--border2); background:var(--white); color:var(--text3);
+  text-align:center; cursor:pointer;
+}
+.pc-sess-b:hover  { border-color:var(--navy); }
+.pc-sess-b.on     { background:var(--navy); border-color:var(--navy); color:#fff; }
+
+.pc-bar { height:6px; border-radius:3px; background:var(--border); overflow:hidden; }
+.pc-bar > i { display:block; height:100%; transition:width .2s, background .2s; }
+.pc-cl { display:grid; grid-template-columns:1fr 1fr; gap:3px 16px; margin-top:8px; }
+.pc-cl-item {
+  font-size:11.5px; color:var(--text1); display:flex; gap:7px; align-items:center;
+  cursor:pointer; padding:3px 4px; border-radius:4px;
+}
+.pc-cl-item:hover { background:var(--bg2); }
+.pc-cl-item.done  { color:var(--text3); }
+.pc-cl-box {
+  width:14px; height:14px; border-radius:3px; border:1.5px solid var(--border2);
+  background:var(--white); flex:0 0 14px; position:relative;
+}
+.pc-cl-item.done .pc-cl-box { background:#1E8449; border-color:#1E8449; }
+.pc-cl-item.done .pc-cl-box::after {
+  content:'✓'; position:absolute; inset:0; color:#fff; font-size:9px;
+  display:flex; align-items:center; justify-content:center;
+}
+.pc-notes {
+  width:100%; box-sizing:border-box; min-height:52px; resize:vertical;
+  border:1px solid var(--border2); border-radius:6px; padding:7px 9px;
+  font-size:12px; font-family:inherit; color:var(--text1); background:var(--white);
+}
+.pc-notes:focus { outline:none; border-color:var(--navy); }
+
+.pc-ot { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
+.pc-ot-b {
+  padding:9px 6px; border-radius:6px; font-size:11px; font-weight:600; text-align:center;
+  border:1px solid var(--border2); background:var(--bg2); color:var(--text3); cursor:pointer;
+}
+.pc-ot-b:hover { border-color:var(--navy); color:var(--navy); }
+.pc-ot-b.on    { background:#1E8449; border-color:#1E8449; color:#fff; }
+.pc-ot-b .n    { display:block; font-size:9px; opacity:.8; font-weight:500; margin-top:2px; }
+.pc-ot-b.on .n { opacity:.85; }
+
+.pc-foot-note { font-size:11px; color:var(--text3); padding:7px 2px 0; display:flex;
+                justify-content:space-between; gap:10px; }
+
 .prep-dlg-checklist { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .prep-dlg-item {
   display: flex; align-items: center; gap: 10px;
@@ -3068,6 +3161,34 @@ body{padding-top:38px !important}
   </div>
 </div>
 
+<!-- ══ PAIR CARD — prep + direction + order type in one pass ══
+     CORE pairs only. Supplementary pairs keep the separate dialogs until
+     the card is rolled out to them. Everything is a DRAFT until Save. -->
+<div id="pc-overlay" class="dialog-overlay" style="display:none" onclick="if(event.target===this)pcCancel()">
+  <div class="dialog-box" style="max-width:760px">
+    <div class="dialog-hdr">
+      <div>
+        <div class="dialog-title">
+          <span id="pc-pair" style="font-family:'DM Mono',monospace">—</span>
+          <span style="font-weight:400;opacity:.6;font-size:12px"> · CORE</span>
+        </div>
+        <div style="font-size:12px;opacity:.65;margin-top:2px">Prep, direction and order type — one pass, one Save</div>
+      </div>
+      <button class="dialog-close" onclick="pcCancel()">✕</button>
+    </div>
+    <div id="pc-summary" class="pc-summ"></div>
+    <div class="dialog-body" style="padding:0">
+      <div id="pc-body"></div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-sec" style="border-color:#7B1FA2;color:#7B1FA2" onclick="pcOpenZone()">◆ Score zone</button>
+      <div style="flex:1"></div>
+      <button class="btn-sec" onclick="pcCancel()">Cancel</button>
+      <button class="btn-primary" onclick="pcSave()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ ZONE QUALITY DIALOG ══ -->
 <div id="zone-dlg" class="dialog-overlay" style="display:none" onclick="if(event.target===this)closeZoneDialog()">
   <div class="dialog-box" style="max-width:640px">
@@ -3489,7 +3610,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.09-fxsync';
+window.MCJ_VERSION = '2026.12.11-paircard';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -4249,6 +4370,12 @@ function mkSel(pair, field, opts, cur) {
   opts.forEach(function(o){
     h += '<option value="' + o + '"' + (o === cur ? ' selected' : '') + '>' + o + '</option>';
   });
+  /* A stored value that is no longer in the configured list still gets an
+     option, selected. Without it the select falls back to "—" and the field
+     reads as empty while storage says otherwise. */
+  if (cur && opts.indexOf(cur) < 0) {
+    h += '<option value="' + cur + '" selected>\u26A0 ' + cur + '</option>';
+  }
   return h + '</select>';
 }
 function handleSessRadio(btn) {
@@ -4325,7 +4452,7 @@ function renderPrepCell(pair, prep) {
   var sv = (d && d.session_radio) ? String(d.session_radio) : '';
   var sessTxt = sv ? sv.split(',').filter(function(x){ return x; }).join(',') : '—';
 
-  return '<button class="prep-btn ' + cls + '" onclick="openPrepDialog(\'' + pair + '\')"'
+  return '<button class="prep-btn ' + cls + '" onclick="pcOpenPrep(\'' + pair + '\')"'
        + ' title="Prep & sessions for ' + pair + ' — click to open">'
        + label + ' <span class="prep-btn-sess">· ' + sessTxt + '</span></button>';
 }
@@ -4501,10 +4628,23 @@ function pdEsc(t) {
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+/* ── Shared between the Prep dialog and the Pair card ─────────────────
+   The alert panel is identical in both, and alert deletion is a server-side
+   action in both, so the panel is rendered by one set of functions that ask
+   WHICH container is on screen rather than being hard-wired to the dialog.
+   The Pair card wins when it is open; otherwise the Prep dialog. */
+function pdActivePair() {
+  return (typeof PC_PAIR !== 'undefined' && PC_PAIR) ? PC_PAIR : PREP_DLG_PAIR;
+}
+function pdAlertsEl() {
+  if (typeof PC_PAIR !== 'undefined' && PC_PAIR) return document.getElementById('pc-alerts');
+  return document.getElementById('prep-dlg-alerts');
+}
+
 function renderPrepDialogAlerts() {
-  var el = document.getElementById('prep-dlg-alerts');
-  if (!el || !PREP_DLG_PAIR) return;
-  var pair = PREP_DLG_PAIR;
+  var el   = pdAlertsEl();
+  var pair = pdActivePair();
+  if (!el || !pair) return;
 
   var mine = PD_ALERTS.filter(function(a){
     return a.symbol && pdPairLabel(a.symbol) === pair;
@@ -4579,8 +4719,8 @@ function prepDlgToggleAlert(id, on) {
 }
 
 function prepDlgSelectAllAlerts() {
-  if (!PREP_DLG_PAIR) return;
-  var pair = PREP_DLG_PAIR;
+  var pair = pdActivePair();
+  if (!pair) return;
   var mine = PD_ALERTS.filter(function(a){ return a.symbol && pdPairLabel(a.symbol) === pair; });
   var allOn = mine.length && mine.every(function(a){ return PD_SELECTED[a.id]; });
   mine.forEach(function(a){
@@ -4620,7 +4760,7 @@ function loadPrepDialogAlerts() {
      and holds the result in memory; this just reads it. Opening the dialog
      across all 14 pairs previously cost 14 requests (~126 KV reads) for
      data the browser already had. Now it costs nothing. */
-  if (!PREP_DLG_PAIR) return;
+  if (!pdActivePair()) return;
   PD_ALERTS = (typeof window.mcjGetAlerts === 'function') ? window.mcjGetAlerts() : [];
   renderPrepDialogAlerts();
 }
@@ -4729,6 +4869,323 @@ function saveStructureDialog() {
   renderTable(); applyFilters(); renderSessSummary();
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   PAIR CARD — prep + direction + order type in one pass.
+
+   Replaces three separate interactions (Prep dialog, Structure dialog, Order
+   type dropdown) with one scrollable card. Nothing collapses.
+
+   DRAFT MODEL: every field edited here lives in PC_DRAFT until Save. Nothing
+   is written to storage mid-pass, so a half-finished pass cannot leave the
+   grid part-filled, and Cancel genuinely discards. One savePair() instead of
+   a dozen also means one sync write instead of a dozen.
+
+   ALERTS ARE THE EXCEPTION, deliberately: deleting an alert is a server-side
+   action against the Worker, shared with the pop-out and the Activity panel.
+   It cannot be drafted, and pretending otherwise would be worse than saying
+   so, which the card does in its footer line.
+
+   SCOPE: CORE pairs only. Supplementary pairs keep the separate dialogs, so
+   rolling the card out to them later is a one-line change to pcIsCardPair().
+══════════════════════════════════════════════════════════════════════ */
+var PC_PAIR  = null;
+var PC_DRAFT = {};
+
+/* CORE is GROUPS[0]; read it rather than restating the eight pairs, so the
+   card follows the pair list if it ever changes. */
+function pcCorePairs() {
+  var g = (typeof GROUPS !== 'undefined' && GROUPS[0]) ? GROUPS[0] : null;
+  return (g && g.pairs) ? g.pairs : [];
+}
+function pcIsCardPair(pair) {
+  return pcCorePairs().indexOf(pair) >= 0;
+}
+
+function pcEmptyPrep() {
+  return (typeof emptyPrep === 'function') ? emptyPrep()
+       : [false,false,false,false,false,false,false,false,false,false,false];
+}
+
+/* ── Routers ──────────────────────────────────────────────────────────
+   The grid cells call these, not the dialogs directly. A CORE pair opens the
+   card; anything else keeps the dialog it has always opened. Routing here
+   rather than at each of the seven call sites means the CORE/other decision
+   lives in exactly one place. */
+function pcOpenPrep(pair) {
+  if (pcIsCardPair(pair)) openPairCard(pair); else openPrepDialog(pair);
+}
+function pcOpenStruct(pair) {
+  if (pcIsCardPair(pair)) openPairCard(pair); else openStructureDialog(pair);
+}
+
+function openPairCard(pair) {
+  var d = getPair(pair) || {};
+  PC_PAIR  = pair;
+  PC_DRAFT = {
+    prep:     Array.isArray(d.prep) ? d.prep.slice() : pcEmptyPrep(),
+    sessions: d.session_radio || '',
+    comment:  d.comment  || '',
+    d1struct: d.d1struct || '',
+    d1choch:  d.d1choch  || '',
+    h4struct: d.h4struct || '',
+    h4choch:  d.h4choch  || '',
+    m15dir:   d.m15dir   || '',
+    position: d.position || '',
+    ot:       d.ot       || ''
+  };
+  var pe = document.getElementById('pc-pair');
+  if (pe) pe.textContent = pair;
+
+  renderPairCard();
+  var ov = document.getElementById('pc-overlay');
+  if (ov) ov.style.display = 'flex';
+
+  /* Alerts are live data, not draft: paint from the cache mcj-live-risk.js
+     already holds, with no network call. */
+  PD_SELECTED = {};
+  loadPrepDialogAlerts();
+}
+
+function pcClose() {
+  var ov = document.getElementById('pc-overlay');
+  if (ov) ov.style.display = 'none';
+  PC_PAIR  = null;
+  PC_DRAFT = {};
+  PD_SELECTED = {};
+}
+
+/* Cancel discards the draft. Agreed behaviour: the whole pass is filled in
+   and then saved, so there is nothing part-written to preserve. */
+function pcCancel() { pcClose(); }
+
+function pcSave() {
+  if (!PC_PAIR) return;
+  var pair = PC_PAIR;
+  var d = getPair(pair) || {};
+
+  d.prep          = Array.isArray(PC_DRAFT.prep) ? PC_DRAFT.prep.slice() : pcEmptyPrep();
+  d.session_radio = PC_DRAFT.sessions || '';
+  d.comment       = PC_DRAFT.comment  || '';
+  d.d1struct      = PC_DRAFT.d1struct || '';
+  d.d1choch       = PC_DRAFT.d1choch  || '';
+  d.h4struct      = PC_DRAFT.h4struct || '';
+  d.h4choch       = PC_DRAFT.h4choch  || '';
+  d.m15dir        = PC_DRAFT.m15dir   || '';
+  d.position      = PC_DRAFT.position || '';
+  d.ot            = PC_DRAFT.ot       || '';
+
+  savePair(pair, d);
+  saveAll();
+
+  /* Mirror the note into the row-expansion field if that happens to be open,
+     the same way the Prep dialog does. */
+  var inline = document.getElementById('comment-' + pair.replace(/\//g,'_'));
+  if (inline) inline.value = d.comment;
+
+  pcClose();
+  renderTable(); applyFilters(); renderSessSummary();
+  if (typeof renderPrepGrid === 'function') renderPrepGrid();
+  if (typeof renderExpanded === 'function') renderExpanded(pair);
+}
+
+/* Zone Grade stays its own dialog, untouched. Save the pass first so the
+   work is not lost behind the other dialog. */
+function pcOpenZone() {
+  var pair = PC_PAIR;
+  if (!pair) return;
+  pcSave();
+  if (typeof openZoneDialog === 'function') openZoneDialog(pair);
+}
+
+/* ── Draft setters ────────────────────────────────────────────────────
+   Each one mutates the draft and repaints. None of them touch storage. */
+function pcSetStruct(field, val) {
+  if (PC_DRAFT[field] === val) PC_DRAFT[field] = '';   // click again to clear
+  else PC_DRAFT[field] = val;
+  renderPairCard();
+}
+function pcTogglePrep(idx) {
+  if (!Array.isArray(PC_DRAFT.prep)) PC_DRAFT.prep = pcEmptyPrep();
+  PC_DRAFT.prep[idx] = !PC_DRAFT.prep[idx];
+  renderPairCard();
+}
+function pcSelectAllPrep()   { PC_DRAFT.prep = PREP_STEPS.map(function(){ return true;  }); renderPairCard(); }
+function pcDeselectAllPrep() { PC_DRAFT.prep = PREP_STEPS.map(function(){ return false; }); renderPairCard(); }
+
+function pcToggleSession(v) {
+  var parts = PC_DRAFT.sessions ? PC_DRAFT.sessions.split(',').filter(function(x){ return x; }) : [];
+  var i = parts.indexOf(v);
+  if (i >= 0) parts.splice(i, 1); else parts.push(v);
+  /* Keep PD_SESSIONS order so the stored string is stable regardless of the
+     order the buttons were tapped in — the grid cell shows this verbatim. */
+  var order = PD_SESSIONS.map(function(s){ return s.v; });
+  parts.sort(function(a, b){ return order.indexOf(a) - order.indexOf(b); });
+  PC_DRAFT.sessions = parts.join(',');
+  renderPairCard();
+}
+function pcSetOt(v) {
+  PC_DRAFT.ot = (PC_DRAFT.ot === v) ? '' : v;   // click again to clear
+  renderPairCard();
+}
+/* The notes box is NOT repainted on every keystroke — that would move the
+   caret. It writes straight to the draft and the summary strip updates only
+   when something else re-renders. */
+function pcSetNotes(v) { PC_DRAFT.comment = v; }
+
+/* ── Render ───────────────────────────────────────────────────────────── */
+function pcLabelFor(options, val) {
+  if (!val) return '';
+  var f = options.find(function(o){ return o.value === val; });
+  return f ? f.label : val;
+}
+
+function renderPairCard() {
+  if (!PC_PAIR) return;
+  var draft = PC_DRAFT;
+  var total = PREP_STEPS.length;
+  var done  = 0;
+  (draft.prep || []).forEach(function(v){ if (v) done++; });
+
+  /* ── Summary strip ── */
+  var posLabel = pcLabelFor(POSITION_OPTIONS, draft.position);
+  var posCls   = !posLabel ? 'todo'
+               : (draft.position.indexOf('short') === 0 ? 'bear'
+               : (draft.position.indexOf('long')  === 0 ? 'ok' : ''));
+  /* Zone Grade is NOT part of the draft — it has its own dialog and its own
+     storage. The grade is computed from zds/zfi/zsa rather than stored, so
+     the strip derives it exactly the way the grid cell does. */
+  var zone = getPair(PC_PAIR).zone || null;
+  var zoneTxt = 'not scored', zoneSet = false;
+  if (zone && zone.zds !== null && zone.zds !== undefined) {
+    var zr = calculateZoneGrade(zone.zds, zone.zfi, zone.zsa);
+    zoneTxt = zr.grade + ' (' + zr.total + '/9)';
+    zoneSet = true;
+  }
+
+  var s = document.getElementById('pc-summary');
+  if (s) {
+    s.innerHTML =
+      '<div><div class="k">Prep</div><div class="v ' + (done === total ? 'ok' : (done ? '' : 'todo')) + '">'
+        + done + ' / ' + total + (done === total ? ' ✓' : '') + '</div></div>'
+    + '<div><div class="k">Direction</div><div class="v ' + posCls + '">'
+        + (posLabel || 'not set') + '</div></div>'
+    + '<div><div class="k">Order type</div><div class="v ' + (draft.ot ? 'ok' : 'todo') + '">'
+        + (draft.ot || 'not set') + '</div></div>'
+    + '<div><div class="k">Zone grade</div><div class="v ' + (zoneSet ? '' : 'todo') + '">'
+        + zoneTxt + '</div></div>';
+  }
+
+  /* ── 1 · Prep & session ── */
+  var sessOn = draft.sessions ? draft.sessions.split(',') : [];
+  var sessHtml = PD_SESSIONS.map(function(x){
+    return '<div class="pc-sess-b' + (sessOn.indexOf(x.v) >= 0 ? ' on' : '') + '"'
+         + ' onclick="pcToggleSession(\'' + x.v + '\')">' + x.label + '</div>';
+  }).join('');
+
+  var pct = Math.round(done / total * 100);
+  var barCol = done === total ? '#1E8449' : done >= total * 0.6 ? '#B7770D' : '#C0392B';
+
+  var clHtml = PREP_STEPS.map(function(step, i){
+    var ok = !!(draft.prep && draft.prep[i]);
+    return '<div class="pc-cl-item' + (ok ? ' done' : '') + '" onclick="pcTogglePrep(' + i + ')">'
+         +   '<span class="pc-cl-box"></span>'
+         +   '<span>' + (i + 1) + '. ' + step + '</span>'
+         + '</div>';
+  }).join('');
+
+  var sec1 =
+    '<div class="pc-sec">'
+    + '<div class="pc-sec-h"><div class="pc-sec-n' + (done === total ? ' done' : '') + '">'
+    +   (done === total ? '✓' : '1') + '</div>'
+    + '<div class="pc-sec-t">Prep &amp; session</div>'
+    + '<div class="pc-sec-meta">' + done + '/' + total + '</div></div>'
+    + '<div class="pc-sec-b">'
+    +   '<div class="pc-mini">Alerts <span class="reg">— price alerts and trade notifications for this pair</span></div>'
+    +   '<div id="pc-alerts" class="pd-alerts"></div>'
+    +   '<div class="pc-mini">Sessions traded <span class="reg">— tap to toggle, multiple allowed</span></div>'
+    +   '<div class="pc-sess">' + sessHtml + '</div>'
+    +   '<div class="pc-mini">Prep checklist <span class="reg">— ' + done + ' / ' + total + '</span>'
+    +     '<span class="acts">'
+    +       '<span class="pc-act" onclick="pcSelectAllPrep()">Select all</span>'
+    +       '<span class="pc-act desel" onclick="pcDeselectAllPrep()">Deselect all</span>'
+    +     '</span></div>'
+    +   '<div class="pc-bar"><i style="width:' + pct + '%;background:' + barCol + '"></i></div>'
+    +   '<div class="pc-cl">' + clHtml + '</div>'
+    +   '<div class="pc-mini">Analysis notes <span class="reg">(max 200 chars)</span></div>'
+    +   '<textarea id="pc-notes" class="pc-notes" maxlength="200" placeholder="Analysis notes for this pair…"'
+    +     ' oninput="pcSetNotes(this.value)"></textarea>'
+    + '</div></div>';
+
+  /* ── 2 · Direction ── */
+  var sugg = suggestedPositionForDraft(draft);
+  var conflict = (typeof getPositionConflict === 'function')
+    ? getPositionConflict(draft.d1struct, draft.d1choch, draft.h4struct, draft.h4choch,
+                          draft.position || sugg.value)
+    : null;
+  var dirSet = !!(draft.d1struct && draft.h4struct);
+
+  var sec2 =
+    '<div class="pc-sec">'
+    + '<div class="pc-sec-h"><div class="pc-sec-n' + (dirSet ? ' done' : '') + '">'
+    +   (dirSet ? '✓' : '2') + '</div>'
+    + '<div class="pc-sec-t">Direction</div>'
+    + '<div class="pc-sec-meta">click a chip again to clear it</div></div>'
+    + '<div class="pc-sec-b">'
+    +   structChipTable(draft, 'pcSetStruct', sugg.value)
+    +   '<div class="pc-foot-note">'
+    +     '<span>' + (conflict
+            ? '<span class="pos-badge pos-badge-' + conflict.level + '">' + conflict.label + '</span>'
+            : '<span style="font-style:italic">No badge yet</span>') + '</span>'
+    +     '<span>💡 Suggested: ' + (sugg.label || '—') + '</span>'
+    +   '</div>'
+    + '</div></div>';
+
+  /* ── 3 · Order type ── */
+  var otOpts = (getSettings().ot || DEF_SETTINGS.ot);
+  var otSub  = {
+    '1-Open Order':   'live in market',
+    '2-Limit Set':    'order resting',
+    '3-Active Watch': 'at the screen',
+    '4-Watch':        'on the list',
+    '5-Neutral':      'no interest'
+  };
+  var otHtml = otOpts.map(function(o){
+    return '<div class="pc-ot-b' + (draft.ot === o ? ' on' : '') + '"'
+         + ' onclick="pcSetOt(' + JSON.stringify(o).replace(/"/g,'&quot;') + ')">'
+         +   o + (otSub[o] ? '<span class="n">' + otSub[o] + '</span>' : '')
+         + '</div>';
+  }).join('');
+  /* Same rule as the structure chips: a stored order type that is no longer
+     in the settings list still gets a button, so it is visible rather than
+     looking unset and being replaced by accident. */
+  if (draft.ot && otOpts.indexOf(draft.ot) < 0) {
+    otHtml += '<div class="pc-ot-b on" style="background:#B7770D;border-color:#B7770D"'
+            + ' onclick="pcSetOt(' + JSON.stringify(draft.ot).replace(/"/g,'&quot;') + ')"'
+            + ' title="Stored value that is no longer in your Order type list.">'
+            + '⚠ ' + draft.ot + '<span class="n">not in your list</span></div>';
+  }
+
+  var sec3 =
+    '<div class="pc-sec">'
+    + '<div class="pc-sec-h"><div class="pc-sec-n' + (draft.ot ? ' done' : '') + '">'
+    +   (draft.ot ? '✓' : '3') + '</div>'
+    + '<div class="pc-sec-t">Order type</div>'
+    + '<div class="pc-sec-meta">tap again to clear</div></div>'
+    + '<div class="pc-sec-b"><div class="pc-ot">' + otHtml + '</div></div></div>';
+
+  var body = document.getElementById('pc-body');
+  if (!body) return;
+  body.innerHTML = sec1 + sec2 + sec3;
+
+  /* Set the textarea value as a property, never as markup: a note containing
+     "</textarea>" would otherwise break out of the element. */
+  var ta = document.getElementById('pc-notes');
+  if (ta) ta.value = draft.comment || '';
+
+  /* Repaint the alert panel into the container that has just been rebuilt. */
+  renderPrepDialogAlerts();
+}
+
 /* Suggested Position based on D1 + H4 + CHoCH state — informational, does not auto-set */
 function suggestedPositionForDraft(draft) {
   var d1 = draft.d1struct, h4 = draft.h4struct;
@@ -4755,11 +5212,12 @@ function suggestedPositionForDraft(draft) {
   return { value:'no_position', label:'No Position' };
 }
 
-function renderStructureDialog() {
-  var draft = STRUCT_DLG_DRAFT;
-  var sugg  = suggestedPositionForDraft(draft);
-
-  function chipHtml(field, o, suggestedValue) {
+/* ── Structure chips — ONE implementation ─────────────────────────────
+   Used by the Structure dialog and by the Pair card. Both pass their own
+   draft object and the name of their own setter, so the two can never drift
+   apart visually or behaviourally. Extracted from renderStructureDialog(),
+   where it used to live as a closure. */
+function structChipHtml(field, o, suggestedValue, draft, setter) {
     var sel = (draft[field] === o.value);
     var isSuggested = (suggestedValue && suggestedValue === o.value);
     var v = o.value;
@@ -4800,31 +5258,48 @@ function renderStructureDialog() {
     }
 
     var prefix = sel ? '✓ ' : (isSuggested ? '💡 ' : '');
-    return '<button class="struct-chip" style="'+style+'" onclick="setStructDraft(\''+field+'\',\''+o.value+'\')" title="'+(isSuggested?'Suggested based on D1 + H4':'')+'">'
+    return '<button class="struct-chip" style="'+style+'" onclick="'+setter+'(\''+field+'\',\''+o.value+'\')" title="'+(isSuggested?'Suggested based on D1 + H4':'')+'">'
          +   prefix + o.label
          + '</button>';
-  }
+}
 
-  function chipGrid(field, options, cols, suggestedValue) {
-    var chips = options.filter(function(o){ return o.value !== ''; })
-      .map(function(o){ return chipHtml(field, o, suggestedValue); }).join('');
-    return '<div class="struct-chip-grid" style="grid-template-columns:repeat('+cols+',1fr)">'+chips+'</div>';
-  }
+/* A stored value that is no longer in its option list must still be SHOWN.
+   Otherwise the grid renders with nothing selected, the field looks unset,
+   and the next tap silently replaces a value the user never saw. This has
+   bitten this build before: an unrecognised reason/candle/D1/H4 value used
+   to render blank and get wiped on the next edit.
 
-  // D1 row: structure = 3 cols (Bull/Bear/Neutral), CHoCH = 2 cols (5 chips over 2 cols)
-  var d1StructGrid = chipGrid('d1struct', D1_OPTIONS,       3);
-  var d1ChochGrid  = chipGrid('d1choch',  D1_CHOCH_OPTIONS, 2);
-  var h4StructGrid = chipGrid('h4struct', H4_OPTIONS,       3);
-  var h4ChochGrid  = chipGrid('h4choch',  H4_CHOCH_OPTIONS, 2);
-  // M15 row: spans full width, 4 cols
-  var m15Grid      = chipGrid('m15dir',   M15_OPTIONS,      4);
-  // POS row: spans full width, 3 cols
-  var posGrid      = chipGrid('position', POSITION_OPTIONS, 3, sugg.value);
+   The legacy value gets its own chip, marked selected, so replacing it is a
+   deliberate act rather than an accident. */
+function structLegacyChip(field, draft, setter, options) {
+  var v = draft[field];
+  if (!v) return '';
+  var known = options.some(function(o){ return o.value === v; });
+  if (known) return '';
+  return '<button class="struct-chip" style="background:#FFF8E1;color:#B7770D;'
+       + 'border:2px solid #B7770D;font-weight:700;" onclick="' + setter
+       + '(\'' + field + '\',\'' + String(v).replace(/'/g, "\\'") + '\')"'
+       + ' title="Stored value that is no longer an option here. Shown so it is not silently lost.">'
+       + '⚠ ' + v + '</button>';
+}
 
-  var body = document.getElementById('struct-dlg-body');
-  if (!body) return;
-  body.innerHTML =
-    '<div class="struct-tbl">'
+function structChipGrid(field, options, cols, suggestedValue, draft, setter) {
+  var chips = options.filter(function(o){ return o.value !== ''; })
+    .map(function(o){ return structChipHtml(field, o, suggestedValue, draft, setter); }).join('');
+  chips += structLegacyChip(field, draft, setter, options);
+  return '<div class="struct-chip-grid" style="grid-template-columns:repeat('+cols+',1fr)">'+chips+'</div>';
+}
+
+/* The 4-row D1/H4/M15/POS table. Shared the same way. */
+function structChipTable(draft, setter, suggestedPos) {
+  var d1StructGrid = structChipGrid('d1struct', D1_OPTIONS,       3, null,         draft, setter);
+  var d1ChochGrid  = structChipGrid('d1choch',  D1_CHOCH_OPTIONS, 2, null,         draft, setter);
+  var h4StructGrid = structChipGrid('h4struct', H4_OPTIONS,       3, null,         draft, setter);
+  var h4ChochGrid  = structChipGrid('h4choch',  H4_CHOCH_OPTIONS, 2, null,         draft, setter);
+  var m15Grid      = structChipGrid('m15dir',   M15_OPTIONS,      4, null,         draft, setter);
+  var posGrid      = structChipGrid('position', POSITION_OPTIONS, 3, suggestedPos, draft, setter);
+
+  return '<div class="struct-tbl">'
     +   '<div class="struct-tbl-head">'
     +     '<div class="struct-tf-cell struct-hdr-cell">TF</div>'
     +     '<div class="struct-hdr-cell">Structure</div>'
@@ -4849,6 +5324,15 @@ function renderStructureDialog() {
     +     '<div class="struct-body-cell struct-body-cell-span">'+posGrid+'</div>'
     +   '</div>'
     + '</div>';
+}
+
+function renderStructureDialog() {
+  var draft = STRUCT_DLG_DRAFT;
+  var sugg  = suggestedPositionForDraft(draft);
+
+  var body = document.getElementById('struct-dlg-body');
+  if (!body) return;
+  body.innerHTML = structChipTable(draft, 'setStructDraft', sugg.value);
 
   // Preview
   var previewPos = draft.position || sugg.value;
@@ -7345,13 +7829,23 @@ function getM15AlignmentIcon(m15val, position) {
   return '';
 }
 
+/* A stored value that is no longer in its option list must still be VISIBLE.
+   Rendering it as the italic "Select…" placeholder makes a filled field look
+   empty, and the next edit then replaces a value the user never saw. Every
+   enumerated cell below routes its label through this. */
+function optCellLabel(options, val) {
+  if (!val) return null;                       /* genuinely empty */
+  var f = options.find(function(o){ return o.value === val; });
+  return f ? f.label : ('\u26A0 ' + val);      /* unknown: show it, flagged */
+}
+
 function renderM15Cell(pair, m15val, position) {
   m15val = m15val || '';
   var cls = m15Class(m15val);
   var f = M15_OPTIONS.find(function(o){ return o.value === m15val; });
-  var label = f && m15val ? f.label : 'Select…';
+  var label = optCellLabel(M15_OPTIONS, m15val) || 'Select…';
   var labelStyle = m15val ? '' : 'color:var(--text3);font-style:italic;';
-  return '<td class="m15-cell '+cls+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="m15-cell '+cls+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="m15-chip" style="'+labelStyle+'">'+label+'</div>'
        + '</td>';
 }
@@ -7417,9 +7911,9 @@ function renderD1Cell(pair, d1val, algn) {
   d1val = d1val || '';
   var cls = d1Class(d1val);
   var found = D1_OPTIONS.find(function(o){ return o.value === d1val; });
-  var label = found && d1val ? found.label : 'Select…';
+  var label = optCellLabel(D1_OPTIONS, d1val) || 'Select…';
   var labelStyle = d1val ? '' : 'color:var(--text3);font-style:italic;';
-  return '<td class="d1-cell '+cls+(algn||'')+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="d1-cell '+cls+(algn||'')+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="d1-chip" style="'+labelStyle+'">'+label+'</div>'
        + '</td>';
 }
@@ -7458,9 +7952,9 @@ function d1ChochClass(val){ var f=D1_CHOCH_OPTIONS.find(function(o){return o.val
 function renderD1ChochCell(pair, val, algn) {
   val = val || '';
   var f = D1_CHOCH_OPTIONS.find(function(o){ return o.value === val; });
-  var label = f && val ? f.label : 'Select…';
+  var label = optCellLabel(D1_CHOCH_OPTIONS, val) || 'Select…';
   var labelStyle = val ? '' : 'color:var(--text3);font-style:italic;';
-  return '<td class="ch-cell '+d1ChochClass(val)+(algn||'')+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="ch-cell '+d1ChochClass(val)+(algn||'')+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="ch-chip" style="'+labelStyle+'">'+label+'</div>'
        + '</td>';
 }
@@ -7487,9 +7981,9 @@ function h4Class(val){ var f=H4_OPTIONS.find(function(o){return o.value===val;})
 function renderH4Cell(pair, val, algn) {
   val = val || '';
   var f = H4_OPTIONS.find(function(o){ return o.value === val; });
-  var label = f && val ? f.label : 'Select…';
+  var label = optCellLabel(H4_OPTIONS, val) || 'Select…';
   var labelStyle = val ? '' : 'color:var(--text3);font-style:italic;';
-  return '<td class="d1-cell '+h4Class(val)+(algn||'')+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="d1-cell '+h4Class(val)+(algn||'')+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="d1-chip" style="'+labelStyle+'">'+label+'</div>'
        + '</td>';
 }
@@ -7518,9 +8012,9 @@ function h4ChochClass(val){ var f=H4_CHOCH_OPTIONS.find(function(o){return o.val
 function renderH4ChochCell(pair, val, algn) {
   val = val || '';
   var f = H4_CHOCH_OPTIONS.find(function(o){ return o.value === val; });
-  var label = f && val ? f.label : 'Select…';
+  var label = optCellLabel(H4_CHOCH_OPTIONS, val) || 'Select…';
   var labelStyle = val ? '' : 'color:var(--text3);font-style:italic;';
-  return '<td class="ch-cell '+h4ChochClass(val)+(algn||'')+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="ch-cell '+h4ChochClass(val)+(algn||'')+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="ch-chip" style="'+labelStyle+'">'+label+'</div>'
        + '</td>';
 }
@@ -7556,10 +8050,10 @@ function positionClass(val) {
 function renderPositionCell(pair, d) {
   var val = d.position || '';
   var f = POSITION_OPTIONS.find(function(o){ return o.value === val; });
-  var label = f && val ? f.label : 'Select…';
+  var label = optCellLabel(POSITION_OPTIONS, val) || 'Select…';
   var labelStyle = val ? '' : 'color:var(--text3);font-style:italic;';
   var cls = positionClass(val);
-  return '<td class="pos-cell '+cls+'" onclick="openStructureDialog(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
+  return '<td class="pos-cell '+cls+'" onclick="pcOpenStruct(\''+pair+'\')" style="cursor:pointer" title="Click to edit structure">'
        +   '<div class="pos-chip" style="'+labelStyle+'">'+label+'</div>'
        +   renderPositionConflictBadge(d.d1struct, d.d1choch, d.h4struct, d.h4choch, d.position)
        + '</td>';

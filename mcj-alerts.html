@@ -111,8 +111,10 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
 .risk-card.warning .rmsg { color:var(--amber); }
 .risk-card.critical .rmsg { color:var(--red); }
 .risk-card .rtime { font-family:'DM Mono',monospace; font-size:16px; color:var(--text3); margin-top:3px; }
-.risk-card.resolved { background:var(--bg2); border-left-color:var(--text3); opacity:.72; }
-.risk-card.resolved .rmsg { color:var(--text2); font-weight:500; }
+/* Empty state. The old .resolved style is gone with the greyed-out cards it
+   styled: a superseded run is now removed rather than dimmed. */
+.risk-card.quiet { background:var(--bg2); border-left-color:var(--text3); }
+.risk-card.quiet .rmsg { color:var(--text2); font-weight:500; }
 .risk-card .rcount {
   display:inline-block; margin-left:9px; font-family:'DM Mono',monospace; font-size:13px;
   background:var(--white); border:1px solid var(--border); border-radius:20px;
@@ -122,12 +124,6 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
   font-family:'DM Mono',monospace; font-size:15px; color:var(--text2); margin-top:5px;
 }
 .risk-card .resc .rstep { opacity:.55; }
-.risk-card .rtag {
-  display:inline-block; margin-left:9px; font-size:13px; font-weight:700;
-  text-transform:uppercase; letter-spacing:.04em; padding:1px 9px; border-radius:20px;
-  background:var(--text3); color:#fff; vertical-align:middle;
-}
-
 /* Trade notifications - own section under Risk & discipline, chronological,
    no pair grouping. Green=buy, red=sell, matching the direction badges
    used elsewhere in the Suite rather than inventing a new colour meaning. */
@@ -496,16 +492,35 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
     return { episodes: episodes.reverse(), others: others };   // newest episode first
   }
 
+  /* A streak alert whose number EXCEEDS the current streak is over: a win has
+     happened since, so it is no longer a consecutive run. It is REMOVED, not
+     greyed: a "5 consecutive losses" card sitting above a strip reading
+     "Loss streak 0" is noise, however it is styled.
+
+     ONLY when the number exceeds. A "2 consecutive losses" alert while the
+     streak stands at 6 is NOT over - the run escalated rather than cleared,
+     and those merge into one episode rather than dropping out. Equal is live.
+
+     The Worker's numeric field is authoritative when present; the message is
+     the fallback for alerts stored before that field existed. */
   function isSupersededStreak(a){
     if (a.type !== "loss_streak") return false;
     if (!lastRisk || typeof lastRisk.streak !== "number") return false;
-    var n = streakFromMessage(a.message);
+    var n = (typeof a.streak === "number") ? a.streak : streakFromMessage(a.message);
     if (n === null) return false;      // unparseable: show it normally
-    /* ONLY when the alert's number EXCEEDS the current streak. A "2
-       consecutive losses" alert while you are on a streak of 6 is NOT
-       resolved - the streak escalated rather than cleared, and greying it
-       out would wrongly signal the risk had passed. Equal is also live. */
     return n > lastRisk.streak;
+  }
+
+  /* Backstop for every other risk type. A drawdown alert from three weeks ago
+     is history too, it just has no streak number to test. Price alerts and
+     trade notifications are NOT subject to this - they are a log, and the
+     pair filter is how you narrow those. */
+  var ALERT_MAX_AGE_DAYS = 7;
+
+  function isExpiredAlert(a){
+    var t = (a && a.triggered_at) ? new Date(a.triggered_at).getTime() : NaN;
+    if (!isFinite(t)) return false;    // unparseable date: keep it
+    return (Date.now() - t) > ALERT_MAX_AGE_DAYS * 86400000;
   }
 
   function melDayOf(iso){
@@ -611,7 +626,8 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
     // event lands here. If the Worker ever adds a new alert type, it stays
     // VISIBLE rather than silently vanishing because no filter matched it.
     var risk = lastData.filter(function(a){
-      return a.type !== "price_alert" && !TRADE_TYPES[a.type] && !isStaleDayAlert(a);
+      return a.type !== "price_alert" && !TRADE_TYPES[a.type] &&
+             !isStaleDayAlert(a) && !isSupersededStreak(a) && !isExpiredAlert(a);
     });
     var trades = lastData.filter(function(a){ return TRADE_TYPES[a.type]; })
       .sort(function(p,q){ return new Date(q.triggered_at) - new Date(p.triggered_at); });
@@ -643,12 +659,12 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
     grouped.episodes.forEach(function(ep){
       var peak = ep.peak;
       var sev = peak.severity || "warning";
-      var resolved = isSupersededStreak(peak);
       var n = ep.items.length;
 
-      h += '<div class="risk-card ' + sev + (resolved ? ' resolved' : '') + '">' +
+      /* No "resolved" state here any more: a run that has been superseded by a
+         win is filtered out above, so everything reaching this point is live. */
+      h += '<div class="risk-card ' + sev + '">' +
         '<div class="rmsg">' + esc(typeLabel[peak.type] || peak.type) + ' \u2014 ' + esc(peak.message) +
-        (resolved ? '<span class="rtag">resolved</span>' : '') +
         (n > 1 ? '<span class="rcount">' + n + ' alerts</span>' : '') +
         '</div>';
 
@@ -666,10 +682,16 @@ input.hsym::placeholder { color:rgba(255,255,255,.5); }
       var span = (n > 1)
         ? esc(fmtTime(first.triggered_at)) + ' \u2192 ' + esc(fmtTime(lastItem.triggered_at))
         : esc(fmtTime(peak.triggered_at));
-      h += '<div class="rtime">' + span +
-        (resolved ? ' \u00b7 streak has since reset to ' + lastRisk.streak : '') +
-        '</div></div>';
+      h += '<div class="rtime">' + span + '</div></div>';
     });
+
+    /* With superseded runs and week-old alerts filtered out, this section can
+       now be legitimately empty. Say so, rather than leaving the status strip
+       sitting alone looking like a failed load. */
+    if (!grouped.episodes.length && !grouped.others.length){
+      h += '<div class="risk-card quiet"><div class="rmsg">No active risk alerts' +
+           ' — rules are being followed.</div></div>';
+    }
 
     /* Everything else - drawdowns, trade limits - unchanged. */
     grouped.others.forEach(function(a){
