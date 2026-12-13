@@ -1257,13 +1257,13 @@ body {
    One dialog for prep + direction + order type. Nothing collapses: three
    numbered sections, one scroll, one Save. */
 .pc-summ { display:flex; background:var(--bg2); border-bottom:1px solid var(--border); }
-.pc-summ > div { flex:1; padding:8px 12px; border-right:1px solid var(--border); }
+.pc-summ > div { flex:1; padding:11px 16px; border-right:1px solid var(--border); }
 .pc-summ > div:last-child { border-right:none; }
 .pc-summ .k {
-  font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+  font-size:13.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
   color:var(--text3); margin-bottom:3px;
 }
-.pc-summ .v { font-size:12px; font-weight:700; color:var(--text1); }
+.pc-summ .v { font-size:18px; font-weight:700; color:var(--text1); }
 .pc-summ .v.ok   { color:#1E8449; }
 .pc-summ .v.bear { color:var(--red); }
 .pc-summ .v.todo { color:var(--text3); font-weight:500; font-style:italic; }
@@ -1271,29 +1271,29 @@ body {
 .pc-sec { border-bottom:1px solid var(--border); }
 .pc-sec:last-child { border-bottom:none; }
 .pc-sec-h {
-  display:flex; align-items:center; gap:9px; padding:8px 14px;
+  display:flex; align-items:center; gap:11px; padding:11px 18px;
   background:var(--bg2); border-bottom:1px solid var(--border);
 }
 .pc-sec-n {
-  width:18px; height:18px; border-radius:50%; background:var(--navy); color:#fff;
-  font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;
-  flex:0 0 18px;
+  width:27px; height:27px; border-radius:50%; background:var(--navy); color:#fff;
+  font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center;
+  flex:0 0 27px;
 }
 .pc-sec-n.done { background:#1E8449; }
-.pc-sec-t    { font-size:12.5px; font-weight:700; flex:1; }
-.pc-sec-meta { font-size:11px; color:var(--text3); }
-.pc-sec-b    { padding:10px 14px 13px; }
+.pc-sec-t    { font-size:18.8px; font-weight:700; flex:1; }
+.pc-sec-meta { font-size:16.5px; color:var(--text3); }
+.pc-sec-b    { padding:14px 18px 18px; }
 
 .pc-mini {
-  font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-  color:var(--text3); margin:12px 0 5px; display:flex; align-items:center; gap:8px;
+  font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+  color:var(--text3); margin:14px 0 6px; display:flex; align-items:center; gap:9px;
 }
 .pc-sec-b > .pc-mini:first-child { margin-top:0; }
 .pc-mini .reg { font-weight:400; text-transform:none; letter-spacing:0; }
 .pc-mini .acts { margin-left:auto; display:flex; gap:5px; }
 .pc-act {
-  font-size:10px; font-weight:600; letter-spacing:0; text-transform:none;
-  padding:3px 9px; border-radius:5px; border:1px solid var(--border2);
+  font-size:15px; font-weight:600; letter-spacing:0; text-transform:none;
+  padding:5px 12px; border-radius:5px; border:1px solid var(--border2);
   background:var(--white); color:var(--text2); cursor:pointer;
 }
 .pc-act:hover { border-color:var(--navy); color:var(--navy); }
@@ -1301,7 +1301,7 @@ body {
 
 .pc-sess { display:flex; gap:6px; }
 .pc-sess-b {
-  flex:1; padding:9px; border-radius:6px; font-size:12px; font-weight:600;
+  flex:1; padding:13px; border-radius:6px; font-size:18px; font-weight:600;
   border:1px solid var(--border2); background:var(--white); color:var(--text3);
   text-align:center; cursor:pointer;
 }
@@ -1312,39 +1312,60 @@ body {
 .pc-bar > i { display:block; height:100%; transition:width .2s, background .2s; }
 .pc-cl { display:grid; grid-template-columns:1fr 1fr; gap:3px 16px; margin-top:8px; }
 .pc-cl-item {
-  font-size:11.5px; color:var(--text1); display:flex; gap:7px; align-items:center;
-  cursor:pointer; padding:3px 4px; border-radius:4px;
+  font-size:17.3px; color:var(--text1); display:flex; gap:9px; align-items:center;
+  cursor:pointer; padding:4px 5px; border-radius:4px;
 }
 .pc-cl-item:hover { background:var(--bg2); }
 .pc-cl-item.done  { color:var(--text3); }
 .pc-cl-box {
-  width:14px; height:14px; border-radius:3px; border:1.5px solid var(--border2);
-  background:var(--white); flex:0 0 14px; position:relative;
+  width:20px; height:20px; border-radius:3px; border:1.5px solid var(--border2);
+  background:var(--white); flex:0 0 20px; position:relative;
 }
 .pc-cl-item.done .pc-cl-box { background:#1E8449; border-color:#1E8449; }
 .pc-cl-item.done .pc-cl-box::after {
-  content:'✓'; position:absolute; inset:0; color:#fff; font-size:9px;
+  content:'✓'; position:absolute; inset:0; color:#fff; font-size:13px;
   display:flex; align-items:center; justify-content:center;
 }
 .pc-notes {
-  width:100%; box-sizing:border-box; min-height:52px; resize:vertical;
-  border:1px solid var(--border2); border-radius:6px; padding:7px 9px;
-  font-size:12px; font-family:inherit; color:var(--text1); background:var(--white);
+  width:100%; box-sizing:border-box; min-height:74px; resize:vertical;
+  border:1px solid var(--border2); border-radius:6px; padding:9px 11px;
+  font-size:18px; font-family:inherit; color:var(--text1); background:var(--white);
 }
 .pc-notes:focus { outline:none; border-color:var(--navy); }
 
 .pc-ot { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
 .pc-ot-b {
-  padding:9px 6px; border-radius:6px; font-size:11px; font-weight:600; text-align:center;
+  padding:12px 8px; border-radius:6px; font-size:16.5px; font-weight:600; text-align:center;
   border:1px solid var(--border2); background:var(--bg2); color:var(--text3); cursor:pointer;
 }
 .pc-ot-b:hover { border-color:var(--navy); color:var(--navy); }
 .pc-ot-b.on    { background:#1E8449; border-color:#1E8449; color:#fff; }
-.pc-ot-b .n    { display:block; font-size:9px; opacity:.8; font-weight:500; margin-top:2px; }
+.pc-ot-b .n    { display:block; font-size:13.5px; opacity:.8; font-weight:500; margin-top:2px; }
 .pc-ot-b.on .n { opacity:.85; }
 
-.pc-foot-note { font-size:11px; color:var(--text3); padding:7px 2px 0; display:flex;
+.pc-foot-note { font-size:16.5px; color:var(--text3); padding:7px 2px 0; display:flex;
                 justify-content:space-between; gap:10px; }
+
+/* The card is read at arm's length during prep, so its type runs 50% larger
+   than the grid's. Scoped by id: the Structure dialog and the alert panel
+   keep their own sizing everywhere else they appear. */
+#pc-overlay .dialog-box   { max-width:1000px; }
+#pc-overlay .struct-chip  { font-size:16px; padding:6px 8px; }
+#pc-overlay .struct-tf-cell,
+#pc-overlay .struct-hdr-cell { font-size:15px; }
+#pc-overlay .pd-al-ttl    { font-size:16.5px; }
+#pc-overlay .pd-al-age    { font-size:15.8px; }
+#pc-overlay .pd-al-sel    { font-size:16.5px; }
+#pc-overlay .pd-al-refresh{ font-size:19.5px; }
+#pc-overlay .pd-al-msg    { font-size:19.5px; }
+#pc-overlay .pd-al-sub    { font-size:17.3px; }
+#pc-overlay .pd-al-time   { font-size:16.5px; }
+#pc-overlay .pd-al-empty  { font-size:19.5px; }
+#pc-overlay .pd-al-foot   { font-size:16.5px; }
+#pc-overlay .dialog-title { font-size:24px; }
+#pc-overlay .dialog-footer{ padding:14px 18px; }
+#pc-overlay .btn-primary,
+#pc-overlay .btn-sec      { font-size:18px; }
 
 .prep-dlg-checklist { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .prep-dlg-item {
@@ -2583,6 +2604,8 @@ body{padding-top:38px !important}
           <button id="sync-indicator" class="sync-ind sync-off" onclick="openSyncSettings()" title="Click to configure sync">Sync off</button>
           <button class="global-clr-btn" onclick="syncPushAll()" title="Push your current local state UP to Google Sheets (overwrites the cloud copy)" style="border-color:#1A7A4A;color:#1A7A4A;">⇧ Push</button>
           <button class="global-clr-btn" onclick="syncPull({force:true})" title="Pull latest state DOWN from Google Sheets (overwrites your local copy)" style="border-color:#0C447C;color:#0C447C;">↻ Refresh</button>
+          <button id="st-status" class="global-clr-btn" onclick="stPollStructure({force:false})"
+                  style="border-color:var(--text3);color:var(--text3)">◆ Structure — not loaded</button>
         </div>
       </div>
       <div class="tbl-wrap">
@@ -3610,7 +3633,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.11-paircard';
+window.MCJ_VERSION = '2026.12.14-structure';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -4922,6 +4945,9 @@ function openPairCard(pair) {
   var d = getPair(pair) || {};
   PC_PAIR  = pair;
   PC_DRAFT = {
+    /* Carried so the chip renderer can show provenance. Never saved: pcSave
+       writes an explicit field list, so this cannot leak into storage. */
+    __pair:   pair,
     prep:     Array.isArray(d.prep) ? d.prep.slice() : pcEmptyPrep(),
     sessions: d.session_radio || '',
     comment:  d.comment  || '',
@@ -5129,7 +5155,7 @@ function renderPairCard() {
     + '<div class="pc-sec-h"><div class="pc-sec-n' + (dirSet ? ' done' : '') + '">'
     +   (dirSet ? '✓' : '2') + '</div>'
     + '<div class="pc-sec-t">Direction</div>'
-    + '<div class="pc-sec-meta">click a chip again to clear it</div></div>'
+    + '<div class="pc-sec-meta">' + stCardMeta(PC_PAIR) + '</div></div>'
     + '<div class="pc-sec-b">'
     +   structChipTable(draft, 'pcSetStruct', sugg.value)
     +   '<div class="pc-foot-note">'
@@ -5138,21 +5164,20 @@ function renderPairCard() {
             : '<span style="font-style:italic">No badge yet</span>') + '</span>'
     +     '<span>💡 Suggested: ' + (sugg.label || '—') + '</span>'
     +   '</div>'
+    +   stCardProvenanceLine(PC_PAIR)
     + '</div></div>';
 
   /* ── 3 · Order type ── */
+  /* No captions. An earlier version carried a hardcoded gloss per option
+     ('live in market', 'at the screen'), which assumed the built-in default
+     list - so a customised list showed captions on some buttons and not
+     others, and the captions were my words rather than the trader's. The
+     labels are his own and already say what they mean. */
   var otOpts = (getSettings().ot || DEF_SETTINGS.ot);
-  var otSub  = {
-    '1-Open Order':   'live in market',
-    '2-Limit Set':    'order resting',
-    '3-Active Watch': 'at the screen',
-    '4-Watch':        'on the list',
-    '5-Neutral':      'no interest'
-  };
   var otHtml = otOpts.map(function(o){
     return '<div class="pc-ot-b' + (draft.ot === o ? ' on' : '') + '"'
          + ' onclick="pcSetOt(' + JSON.stringify(o).replace(/"/g,'&quot;') + ')">'
-         +   o + (otSub[o] ? '<span class="n">' + otSub[o] + '</span>' : '')
+         +   o
          + '</div>';
   }).join('');
   /* Same rule as the structure chips: a stored order type that is no longer
@@ -5257,9 +5282,25 @@ function structChipHtml(field, o, suggestedValue, draft, setter) {
       style = 'background:'+bg+';color:'+fg+';border:1px solid '+bd+';font-weight:500;opacity:0.55;';
     }
 
+    /* Provenance dot, selected chips only: green = this value came from
+       MCJ_AutoChoCH, navy = you set it. Shown so you can always see which
+       of the two decided a field, without opening anything. */
+    var dot = '', tip = (isSuggested ? 'Suggested based on D1 + H4' : '');
+    if (sel && draft.__pair && ST_FIELDS.indexOf(field) >= 0) {
+      var prov = stProvenance(draft.__pair, field);
+      if (prov === 'auto') {
+        dot = '<span style="display:inline-block;width:5px;height:5px;border-radius:50%;'
+            + 'background:#1D9E75;margin-right:5px;vertical-align:middle"></span>';
+        tip = 'From MCJ_AutoChoCH';
+      } else if (prov === 'manual') {
+        dot = '<span style="display:inline-block;width:5px;height:5px;border-radius:50%;'
+            + 'background:#1A2744;margin-right:5px;vertical-align:middle"></span>';
+        tip = 'You set this — the indicator will not change it';
+      }
+    }
     var prefix = sel ? '✓ ' : (isSuggested ? '💡 ' : '');
-    return '<button class="struct-chip" style="'+style+'" onclick="'+setter+'(\''+field+'\',\''+o.value+'\')" title="'+(isSuggested?'Suggested based on D1 + H4':'')+'">'
-         +   prefix + o.label
+    return '<button class="struct-chip" style="'+style+'" onclick="'+setter+'(\''+field+'\',\''+o.value+'\')" title="'+tip+'">'
+         +   dot + prefix + o.label
          + '</button>';
 }
 
@@ -9121,6 +9162,9 @@ window.addEventListener('load', function(){
     window.SYNC_PAUSED = false;
     updateSyncIndicator('off', 'Sync off', 'Click to configure');
   }
+  /* Structure poll starts last and in its own try: a Worker that is down
+     must never stop the Suite from loading. */
+  try { stStart(); } catch (e) { console.error('Structure poll failed to start:', e); }
 });
 
 
@@ -12095,6 +12139,276 @@ function onUrlInput(input){input.classList.remove('ok','err');}
    Trades are keyed by ticket in mo_autotk_seen so re-running never creates
    duplicates and never re-adds something deliberately removed.
 ══════════════════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════════════
+   STRUCTURE AUTO-POPULATION  (option C)
+
+   D1 and H4 Structure + CHoCH arrive from MCJ_AutoChoCH via the Worker and
+   pre-fill the Direction section of the Pair card. M15 and Position are NOT
+   touched here, by design and by test.
+
+   THE RULE THAT MATTERS: software never silently replaces a judgement you
+   made. Provenance is derived, not flagged — ST_AUTO_LS records the exact
+   value last applied from the indicator for each field. On the next poll:
+
+     stored value === last applied   → still the indicator's, may update
+     stored value !== last applied   → YOU changed it, never touched again
+     stored value empty              → fill it
+
+   So an override survives every future poll until you hit Revert. This is
+   the lesson of 'BO (WT)' landing on 88% of rows from five code paths: a
+   value nobody chose is worse than a blank.
+
+   CORE pairs only. Supplementary pairs are never written, so a stray symbol
+   from the bridge cannot create or alter a row it has no business in.
+══════════════════════════════════════════════════════════════════════ */
+var ST_AUTO_LS    = 'fx_struct_auto_v1';   /* pair -> last value applied per field */
+var ST_CACHE_LS   = 'fx_struct_cache_v1';  /* last payload + when it was fetched */
+var ST_FIELDS     = ['d1struct', 'd1choch', 'h4struct', 'h4choch'];
+var ST_POLL_MS    = 5 * 60 * 1000;
+var ST_LAST_ERROR = null;
+
+function stAutoMap()      { return ls(ST_AUTO_LS) || {}; }
+function stSaveAutoMap(m) { ls(ST_AUTO_LS, m); }
+function stCache()        { return ls(ST_CACHE_LS) || null; }
+
+/* 'from the indicator', 'yours', or 'not set' — for one field of one pair. */
+function stProvenance(pair, field) {
+  var d = getPair(pair) || {};
+  var cur = d[field] || '';
+  if (!cur) return 'none';
+  var rec = stAutoMap()[pair];
+  if (rec && rec[field] && rec[field] === cur) return 'auto';
+  return 'manual';
+}
+
+/* Were the fields you have OVERRIDDEN ones the indicator had filled before?
+
+   Not "has this pair ever used the indicator" — that is too coarse. A pair
+   can have three fields adopted and one hand-set from before the feature
+   existed; the button acts on that fourth one, and calling it a "revert"
+   would be wrong. Only a field that was adopted and then changed has
+   something to revert TO, and rec[f] is exactly that record. */
+function stEverAuto(pair) {
+  var c = stCache();
+  if (!c || !c.structure) return false;
+  var remote = c.structure[pair.replace('/', '')];
+  if (!remote) return false;
+  var rec = stAutoMap()[pair] || {};
+  var d = getPair(pair) || {};
+  return ST_FIELDS.some(function (f) {
+    return remote[f] && d[f] && d[f] !== remote[f] &&
+           stProvenance(pair, f) === 'manual' && !!rec[f];
+  });
+}
+
+/* Does the indicator currently disagree with what is stored? Only true for
+   a field you overrode — that is what makes Revert worth offering. */
+function stHasOverride(pair) {
+  var c = stCache();
+  if (!c || !c.structure) return false;
+  var sym = pair.replace('/', '');
+  var remote = c.structure[sym];
+  if (!remote) return false;
+  var d = getPair(pair) || {};
+  return ST_FIELDS.some(function (f) {
+    return remote[f] && d[f] && d[f] !== remote[f] && stProvenance(pair, f) === 'manual';
+  });
+}
+
+/* Apply a payload. Returns what it did, so the caller can report rather
+   than guess. Writes only CORE pairs, only the four fields, and only where
+   provenance says the value is not yours. */
+function stApplyStructure(payload, opts) {
+  opts = opts || {};
+  var structure = (payload && payload.structure) || {};
+  var map = stAutoMap();
+  var filled = 0, updated = 0, skipped = 0, pairsTouched = {};
+
+  Object.keys(structure).forEach(function (sym) {
+    var pair = moAutoPairLabel(sym);
+    if (!pair) return;                       /* unknown symbol: ignore */
+    if (!pcIsCardPair(pair)) return;         /* CORE only */
+
+    var remote = structure[sym];
+    var d = getPair(pair) || {};
+    var rec = map[pair] || {};
+    var changed = false;
+
+    ST_FIELDS.forEach(function (f) {
+      var val = remote[f];
+      if (!val) return;
+      var cur = d[f] || '';
+
+      if (!cur) { d[f] = val; rec[f] = val; filled++; changed = true; return; }
+      if (cur === val) { rec[f] = val; return; }   /* already agrees */
+
+      /* Differs. Whose value is it? */
+      if (opts.force || (rec[f] && rec[f] === cur)) {
+        d[f] = val; rec[f] = val; updated++; changed = true;
+      } else {
+        skipped++;                                  /* yours — leave it */
+      }
+    });
+
+    map[pair] = rec;
+    if (changed) { savePair(pair, d); pairsTouched[pair] = true; }
+  });
+
+  stSaveAutoMap(map);
+  return { filled: filled, updated: updated, skipped: skipped,
+           pairs: Object.keys(pairsTouched) };
+}
+
+/* Put a pair's four fields back to whatever the indicator currently says,
+   discarding your overrides for that pair only. */
+function stRevertPair(pair) {
+  var c = stCache();
+  if (!c || !c.structure) return null;
+  var sym = pair.replace('/', '');
+  if (!c.structure[sym]) return null;
+  var one = {}; one[sym] = c.structure[sym];
+  var r = stApplyStructure({ structure: one }, { force: true });
+  if (typeof PC_PAIR !== 'undefined' && PC_PAIR === pair) {
+    ST_FIELDS.forEach(function (f) { PC_DRAFT[f] = (getPair(pair) || {})[f] || ''; });
+    renderPairCard();
+  }
+  renderTable();
+  return r;
+}
+
+function stPollStructure(opts) {
+  opts = opts || {};
+  return fetch(MO_AUTO_WORKER + '/structure', { headers: { 'X-MCJ-Key': MO_AUTO_KEY } })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (payload) {
+      if (!payload || !payload.ok) throw new Error(payload && payload.error || 'bad payload');
+      ST_LAST_ERROR = null;
+      ls(ST_CACHE_LS, { structure: payload.structure || {},
+                        served_at: payload.served_at, fetched_at: Date.now() });
+
+      /* NOTHING is written while the Pair card is open. The card holds a
+         draft taken when it opened; a background write here would either be
+         overwritten by Save a moment later, or change values under the
+         user's hands mid-pass. The payload is cached either way, so the next
+         poll — or simply closing the card — applies it. */
+      if (typeof PC_PAIR !== 'undefined' && PC_PAIR) {
+        stRenderStatus();
+        return { deferred: true, filled: 0, updated: 0, skipped: 0, pairs: [] };
+      }
+
+      var r = stApplyStructure(payload, { force: !!opts.force });
+      /* Repaint only if something actually moved. */
+      if (r.filled || r.updated) { renderTable(); applyFilters(); }
+      stRenderStatus();
+      return r;
+    })
+    .catch(function (e) {
+      ST_LAST_ERROR = String(e && e.message || e);
+      stRenderStatus();
+      return null;
+    });
+}
+
+/* Status line. Two separate facts, deliberately not merged:
+     - is the bridge alive?        → heartbeat (already polled by /risk)
+     - when did structure move?    → changed_at on the record
+   A quiet market is not a dead bridge, and conflating them would make
+   "nothing has happened" look identical to "nothing is running". */
+function stStatusText() {
+  if (ST_LAST_ERROR) return { cls: 'err', text: 'Structure — unreachable' };
+  var c = stCache();
+  if (!c) return { cls: 'off', text: 'Structure — not loaded' };
+
+  var core = pcCorePairs();
+  var have = core.filter(function (p) { return !!c.structure[p.replace('/', '')]; }).length;
+
+  var live = (typeof window.mcjGetRisk === 'function') ? window.mcjGetRisk() : null;
+  if (live && live.heartbeat_stale) {
+    return { cls: 'stale', text: 'Structure ' + have + '/' + core.length + ' · bridge silent' };
+  }
+  var newest = 0;
+  Object.keys(c.structure).forEach(function (s) {
+    var t = Date.parse(c.structure[s].changed_at || '');
+    if (t > newest) newest = t;
+  });
+  var ago = newest ? Math.round((Date.now() - newest) / 60000) : null;
+  var when = ago === null ? '' :
+    ago < 60 ? ' · last change ' + ago + 'm ago'
+             : ' · last change ' + Math.round(ago / 60) + 'h ago';
+  return { cls: have === core.length ? 'ok' : 'part',
+           text: 'Structure ' + have + '/' + core.length + when };
+}
+
+function stRenderStatus() {
+  var el = document.getElementById('st-status');
+  if (!el) return;
+  var s = stStatusText();
+  var col = s.cls === 'ok' ? '#1E8449' : s.cls === 'err' ? '#C0392B'
+          : s.cls === 'stale' ? '#B7770D' : 'var(--text3)';
+  el.style.color = col;
+  el.style.borderColor = col;
+  el.textContent = '◆ ' + s.text;
+  el.title = ST_LAST_ERROR ? ('Last error: ' + ST_LAST_ERROR)
+           : 'D1 and H4 from MCJ_AutoChoCH. M15 and Position are always yours.';
+}
+
+/* The one-line meta on the card's Direction header. */
+function stCardMeta(pair) {
+  var c = stCache();
+  if (!c || !pair) return 'click a chip again to clear it';
+  var r = c.structure[pair.replace('/', '')];
+  if (!r) return 'no indicator data for this pair';
+  var mins = Math.round((Date.now() - Date.parse(r.changed_at || '')) / 60000);
+  if (!isFinite(mins)) return 'D1 &amp; H4 from AutoChoCH';
+  return 'D1 &amp; H4 from AutoChoCH · last change '
+       + (mins < 60 ? mins + 'm ago' : Math.round(mins / 60) + 'h ago');
+}
+
+/* Legend plus, when you have overridden something, the way back. */
+function stCardProvenanceLine(pair) {
+  var c = stCache();
+  if (!c || !pair || !c.structure[pair.replace('/', '')]) return '';
+  var over = stHasOverride(pair);
+  return '<div class="pc-foot-note" style="padding-top:4px">'
+    + '<span style="color:var(--text3)">'
+    +   '<span style="display:inline-block;width:5px;height:5px;border-radius:50%;'
+    +   'background:#1D9E75;margin-right:4px;vertical-align:middle"></span>indicator'
+    +   '&nbsp;&nbsp;'
+    +   '<span style="display:inline-block;width:5px;height:5px;border-radius:50%;'
+    +   'background:#1A2744;margin-right:4px;vertical-align:middle"></span>yours'
+    +   '&nbsp;&nbsp;· M15 and Position are always yours'
+    + '</span>'
+    /* Wording follows the situation. Before this feature existed every pair
+       already held hand-set values, so on day one the indicator fills
+       nothing and the honest word is "use", not "revert" — there is nothing
+       to revert to yet. Once a pair has taken indicator values at least
+       once, overriding and going back IS a revert. */
+    + (over
+       ? '<span class="pc-act" style="cursor:pointer" onclick="stRevertPair(\'' + pair + '\')"'
+       + ' title="Set D1 and H4 to what the indicator currently says. M15 and Position are not affected.">'
+       + (stEverAuto(pair) ? '↺ Revert to indicator' : '↓ Use indicator values')
+       + '</span>'
+       : '<span></span>')
+    + '</div>';
+}
+
+function stStart() {
+  if (!stStartEnabled()) return;
+  stPollStructure();
+  setInterval(function () {
+    if (document.hidden) return;        /* no point polling a hidden tab */
+    stPollStructure();
+  }, ST_POLL_MS);
+}
+/* One switch, so this can be turned off without editing code. */
+function stStartEnabled() {
+  var v = localStorage.getItem('fx_struct_enabled');
+  return v === null ? true : v === '1';
+}
 
 var MO_AUTO_WORKER  = 'https://fx-proxy.mwwakista.workers.dev';
 var MO_AUTO_KEY     = 'mcj-trading-secret-8271-kj';

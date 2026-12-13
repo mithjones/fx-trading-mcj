@@ -825,6 +825,12 @@
      Returns the raw list: day-scoped staleness filtering is applied by
      each consumer, since the dialog and the Activity panel want it too. */
   window.mcjGetAlerts = function () { return (LIVE && LIVE._alerts) || []; };
+  /* The Suite's structure poller needs to know whether the MT5 bridge is
+     actually alive, which is NOT the same question as whether structure has
+     changed recently. /risk already carries heartbeat_stale (12 minutes);
+     expose the whole record rather than that one flag, so callers can read
+     the figures too without a second fetch. */
+  window.mcjGetRisk = function () { return LIVE || null; };
 
   /* Age of that data in ms, so a consumer can show "updated Xs ago" or
      decide whether a manual refresh is worth offering. */
