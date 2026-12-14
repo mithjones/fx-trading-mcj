@@ -1367,6 +1367,8 @@ body {
 #pc-overlay .btn-primary,
 #pc-overlay .btn-sec      { font-size:18px; }
 
+.pd-al-noid { width:13px; flex:0 0 13px; text-align:center; color:var(--text3); cursor:help; }
+
 .prep-dlg-checklist { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .prep-dlg-item {
   display: flex; align-items: center; gap: 10px;
@@ -3633,7 +3635,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.14-structure';
+window.MCJ_VERSION = '2026.12.14-alertfix';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -4674,7 +4676,9 @@ function renderPrepDialogAlerts() {
   }).sort(function(x,y){ return new Date(y.triggered_at) - new Date(x.triggered_at); });
 
   var selCount = 0;
-  mine.forEach(function(a){ if (PD_SELECTED[a.id]) selCount++; });
+  /* Count only rows that can actually be selected, so the number on the
+     Delete button matches the number of ids the request will carry. */
+  mine.forEach(function(a){ if (a.id && PD_SELECTED[a.id]) selCount++; });
 
   var h = '<div class="pd-al-hdr">'
         + '<span class="pd-al-ttl">Alerts for ' + pdEsc(pair) + '</span>'
@@ -4724,9 +4728,17 @@ function renderPrepDialogAlerts() {
            + (typeof a.price === 'number' ? '<div class="pd-al-sub">@ ' + a.price + '</div>' : '');
     }
 
+    /* No id means this alert cannot be deleted: the Worker has nothing to
+       match on. Show it, but WITHOUT a checkbox - offering one would key
+       every row on the same undefined value, so ticking one would appear to
+       tick them all and Delete would silently do nothing. A refresh picks up
+       ids for every alert the Worker now serves. */
+    var canSelect = (typeof a.id === 'string' && a.id);
     h += '<div class="' + cls + '">'
-       + '<input type="checkbox" ' + (PD_SELECTED[a.id] ? 'checked ' : '')
-       + 'onchange="prepDlgToggleAlert(\'' + pdEsc(a.id) + '\', this.checked)">'
+       + (canSelect
+          ? '<input type="checkbox" ' + (PD_SELECTED[a.id] ? 'checked ' : '')
+            + 'onchange="prepDlgToggleAlert(\'' + pdEsc(a.id) + '\', this.checked)">'
+          : '<span class="pd-al-noid" title="This alert has no id yet — press ↻ to refresh">–</span>')
        + '<div class="pd-al-body">'
        + '<span class="pd-al-time">' + pdEsc(pdFmtTime(a.triggered_at)) + '</span>'
        + body + '</div></div>';
@@ -4744,7 +4756,11 @@ function prepDlgToggleAlert(id, on) {
 function prepDlgSelectAllAlerts() {
   var pair = pdActivePair();
   if (!pair) return;
-  var mine = PD_ALERTS.filter(function(a){ return a.symbol && pdPairLabel(a.symbol) === pair; });
+  /* Only id-bearing alerts: an id-less one cannot be deleted, so selecting
+     it would put "undefined" in the request and delete nothing. */
+  var mine = PD_ALERTS.filter(function(a){
+    return a.id && a.symbol && pdPairLabel(a.symbol) === pair;
+  });
   var allOn = mine.length && mine.every(function(a){ return PD_SELECTED[a.id]; });
   mine.forEach(function(a){
     if (allOn) delete PD_SELECTED[a.id]; else PD_SELECTED[a.id] = true;
@@ -4753,8 +4769,9 @@ function prepDlgSelectAllAlerts() {
 }
 
 function prepDlgDeleteAlerts() {
-  var ids = Object.keys(PD_SELECTED);
-  if (!ids.length) return;
+  /* Guard against the id-less case reaching the network at all. */
+  var ids = Object.keys(PD_SELECTED).filter(function(k){ return k && k !== 'undefined'; });
+  if (!ids.length) { PD_SELECTED = {}; renderPrepDialogAlerts(); return; }
   fetch(PD_ALERT_WORKER + '/alerts/delete', {
     method:'POST',
     headers:{ 'Content-Type':'application/json', 'X-MCJ-Key':PD_ALERT_KEY },
@@ -5011,7 +5028,11 @@ function pcSave() {
   pcClose();
   renderTable(); applyFilters(); renderSessSummary();
   if (typeof renderPrepGrid === 'function') renderPrepGrid();
-  if (typeof renderExpanded === 'function') renderExpanded(pair);
+  /* ONLY when that row is already expanded. The expansion <tr> is always in
+     the DOM and is "closed" by holding empty innerHTML - so calling
+     renderExpanded() fills it, which IS how a row opens. Calling it
+     unconditionally meant every Save popped the row open. */
+  if (expandedPair === pair && typeof renderExpanded === 'function') renderExpanded(pair);
 }
 
 /* Zone Grade stays its own dialog, untouched. Save the pass first so the
@@ -5928,229 +5949,19 @@ function clearPrep(pair) {
 /* ══════════════════════════════
    EXPANDED ROW — PREP ONLY
 ══════════════════════════════ */
-function renderExpanded(pair) {
-  var pid = pair.replace('/','_');
-  var el  = document.getElementById('exp-' + pid);
-  if (!el) return;
-  var d    = getPair(pair);
-  var prep = Array.isArray(d.prep) ? d.prep : emptyPrep();
-  var done = 0; prep.forEach(function(v){ if (v) done++; });
-  var pct  = Math.round(done / 11 * 100);
-
-  var stepsHtml = '';
-  PREP_STEPS.forEach(function(step, i){
-    var ok = prep[i] || false;
-    stepsHtml += '<div class="ck-item" onclick="togglePrep(\'' + pair + '\',' + i + ')">'
-      + '<div class="ck-num" style="font-size:15px;min-width:24px">' + (i+1) + '.</div>'
-      + '<div class="ck-box' + (ok ? ' done' : '') + '">' + (ok ? '<div class="ck-tick"></div>' : '') + '</div>'
-      + '<span class="ck-lbl' + (ok ? ' done' : '') + '">' + step + '</span>'
-      + '</div>';
-  });
-
-  // R:R calculator inputs (persist per pair)
-  var rrd = getPair(pair + '_rr') || {};
-  var rrEntry = rrd.entry || '';
-  var rrTarget = rrd.target || '';
-  var rrStop = rrd.stop || '';
-  var rrBal = (ls('fx_state') || {})['ri-bal'] || '9000';
-  var rrRisk = (ls('fx_state') || {})['ri-rp'] || '0.5';
-
-  el.innerHTML = '<td colspan="20" style="padding:0"><div class="exp-panel">'
-    + '<div class="ep-top">'
-    +   '<span class="ep-pair" style="white-space:nowrap">' + pair + '</span>'
-    +   '<div class="pair-comment-wrap">'
-    +     '<textarea class="pair-comment-inp" id="comment-' + pair.replace(/\//g,'_') + '" placeholder="Analysis notes for ' + pair + '..." maxlength="200" onchange="saveComment(\'' + pair + '\')">'
-    +       (getPair(pair).comment || '') + '</textarea>'
-    +   '</div>'
-    +   '<div style="display:flex;align-items:center;gap:10px;margin-left:auto">'
-    +     '<div style="display:flex;align-items:center;gap:7px">'
-    +       '<div class="pb-wrap" style="width:120px"><div class="pb-fill" style="width:' + pct + '%;background:var(--navy)"></div></div>'
-    +       '<span style="font-size:14px;font-weight:700;color:var(--navy);font-family:DM Mono,monospace">' + done + '/11</span>'
-    +     '</div>'
-    +     '<div class="ep-actions">'
-    +       '<button class="clr-btn" onclick="clearScore(\'' + pair + '\')">Clear score</button>'
-    +       '<button class="clr-btn" onclick="clearPrep(\'' + pair + '\')">Clear prep</button>'
-    +       '<button class="clr-btn" onclick="clearRR(\'' + pair + '\')" title="Clear Entry, Target and Stop loss fields">Clear R:R</button>'
-    +     '</div>'
-    +   '</div>'
-    + '</div>'
-    + '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:start">'
-    +   '<div>'
-    +     '<div class="ep-sec">Analysis prep — click to check off</div>'
-    +     '<div class="prep-grid-exp">' + stepsHtml + '</div>'
-    +     '<div class="prep-ctrl-bar">'
-    +       '<button class="prep-ctrl-btn" onclick="selectAllPrep(\''  + pair + '\')">Select all</button>'
-    +       '<button class="prep-ctrl-btn desel" onclick="deselectAllPrep(\''  + pair + '\')">Deselect all</button>'
-    +     '</div>'
-    +   '</div>'
-    +   '<div class="rr-inputs">'
-    +     '<div class="rr-title"><span>R:R Calculator</span><span class="rr-pair-badge">' + pair + '</span></div>'
-    +     '<div class="rr-field"><span class="rr-lbl">Entry price</span>'
-    +       '<input class="rr-inp" id="rr-entry-' + pair.replace(/\//g,'_') + '" type="number" step="0.00001" placeholder="0.00000" value="' + rrEntry + '" oninput="calcRR(\'' + pair + '\')" onchange="saveRR(\'' + pair + '\')">'
-    +     '</div>'
-    +     '<div class="rr-field"><span class="rr-lbl">Stop loss price</span>'
-    +       '<input class="rr-inp" id="rr-stop-' + pair.replace(/\//g,'_') + '" type="number" step="0.00001" placeholder="0.00000" value="' + rrStop + '" oninput="calcRR(\'' + pair + '\')" onchange="saveRR(\'' + pair + '\')">'
-    +     '</div>'
-    +     '<div class="rr-field"><span class="rr-lbl">Target price</span>'
-    +       '<input class="rr-inp" id="rr-target-' + pair.replace(/\//g,'_') + '" type="number" step="0.00001" placeholder="0.00000" value="' + rrTarget + '" oninput="calcRR(\'' + pair + '\')" onchange="saveRR(\'' + pair + '\')">'
-    +     '</div>'
-    +   '</div>'
-    +   '<div class="rr-outputs">'
-    +     '<div class="rr-title">Results</div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">Risk (pips)</span><span class="rr-result-val" id="rr-r-pips-' + pair.replace(/\//g,'_') + '">—</span></div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">Reward (pips)</span><span class="rr-result-val" id="rr-r-rwrd-' + pair.replace(/\//g,'_') + '">—</span></div>'
-    +     '<div class="rr-divider"></div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">R:R ratio</span><span class="rr-result-val" id="rr-r-ratio-' + pair.replace(/\//g,'_') + '">—</span></div>'
-    +     '<div class="rr-divider"></div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">Account balance</span><span class="rr-result-val">A$' + parseFloat(rrBal).toLocaleString() + '</span></div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">Risk (' + rrRisk + '%)</span><span class="rr-result-val">A$' + Math.round(parseFloat(rrBal)*parseFloat(rrRisk)/100) + '</span></div>'
-    +     '<div class="rr-result-row"><span class="rr-result-lbl">Position size</span><span class="rr-result-val" id="rr-r-size-' + pair.replace(/\//g,'_') + '">—</span></div>'
-    +   '</div>'
-    + '</div>'
-    + '</div></td>';
-  // Recalculate if values already saved
-  if (rrEntry && rrTarget && rrStop) calcRR(pair);
-}
-
 /* ══════════════════════════════
-   MAIN TABLE RENDER
+   DEAD DUPLICATES REMOVED  (14 Dec 2026)
+
+   renderExpanded, renderTable, toggleRow and renderPrepGrid were each
+   defined TWICE in this file. JavaScript keeps the last definition, so the
+   first ~250 lines of each pair never ran while still looking live - and an
+   edit to the wrong copy would do nothing for no visible reason. That had
+   already happened: the dead renderPrepGrid carried a font-size increase
+   (pair 17px, Clear button 14px) that never reached the screen.
+
+   The surviving copies are the LATER ones, which are also the newer code:
+   renderTable there calls applyGroupCollapse(), which the dead copy lacked.
 ══════════════════════════════ */
-function renderTable() {
-  var tbody = document.getElementById('pairs-tbody');
-  if (!tbody) return;
-  var s    = getSettings();
-  var html = '';
-
-  GROUPS.forEach(function(grp){
-    var grpKey = grp.label;
-    var isCollapsed = (typeof collapsedGroups !== 'undefined') && collapsedGroups[grpKey] === true;
-    var chev = isCollapsed ? '\u25B6' : '\u25BC';
-    html += '<tr class="grp-row" data-grp-row="' + grpKey + '"><td colspan="20" style="cursor:pointer;user-select:none" onclick="toggleGroupCollapse(\'' + grpKey + '\')"><span style="display:inline-block;width:16px;font-family:DM Mono,monospace">' + chev + '</span>' + grp.label + '</td></tr>';
-
-    grp.pairs.forEach(function(pair){
-      var pid    = pair.replace('/','_');
-      var d      = getPair(pair);
-      var checks = d.checks || emptyChecks();
-      var prep   = (Array.isArray(d.prep) ? d.prep : emptyPrep());
-      var hasAny = false;
-      checks.forEach(function(c){ if (c === 'Y') hasAny = true; });
-      var score = calcScore(checks);
-      var gi    = gradeInfo(score, hasAny);
-      var done  = 0; prep.forEach(function(v){ if (v) done++; });
-      var isExp = expandedPair === pair;
-
-      /* New section-summary cells — read from d.setup via calculateSetupScore */
-      var setupResult = calculateSetupScore(d.setup, d.zone);
-      var hasSetup = setupResult.hasAny;
-      var sec = setupResult.sectionScores;
-
-      function summCell(key, bg){
-        var s = sec[key] || { score: 0, max: 0 };
-        var done = s.score > 0;
-        var color = done ? 'color:var(--text1);font-weight:600' : 'color:var(--text3)';
-        return '<td style="text-align:center;background:' + bg + ';padding:5px 6px;font-family:DM Mono,monospace;font-size:12px;' + color + '">'
-             + s.score + '<span style="opacity:0.45">/' + s.max + '</span></td>';
-      }
-      var yns = summCell('trend', 'rgba(46,63,111,0.10)')
-              + summCell('zone',  'rgba(55,86,35,0.10)')
-              + summCell('exec',  'rgba(46,63,111,0.10)')
-              + summCell('sl',    'rgba(55,86,35,0.10)');
-
-      // Penalty deduction cell
-      var penTxt = setupResult.penaltyTotal === 0 ? '<span style="color:var(--text3)">0</span>'
-                 : '<span style="color:#C0392B;font-weight:700">' + setupResult.penaltyTotal + '</span>';
-      yns += '<td style="text-align:center;background:rgba(123,26,26,0.10);padding:5px 6px;font-family:DM Mono,monospace;font-size:12px">' + penTxt + '</td>';
-
-      // Setup-button cell
-      yns += '<td style="text-align:center;padding:5px 6px;background:rgba(36,49,88,0.07)">'
-           + '<button class="setup-btn" onclick="openSetupDialog(\'' + pair + '\')" title="Open Setup Scorer for ' + pair + '">Score ▸</button>'
-           + '</td>';
-
-      // Score / Grade fields only fill once user has clicked "Save to Tracker"
-      // (d.setupSaved gets stamped on save; pristine pairs show -- in both columns)
-      var saved = !!d.setupSaved;
-      score = setupResult.total;
-      hasAny = hasSetup && saved;
-      var sc = saved
-        ? '<span class="' + scoreClass(score, hasAny) + '">' + score + '</span>'
-        : '<span class="sc-nil">--</span>';
-
-      // Grade comes from new engine — blank when not yet saved
-      if (!saved) {
-        gi = { cls: 'g-nil', lbl: '--' };
-      } else if (setupResult.autoFail) {
-        gi = { cls: 'g-no', lbl: 'F — ' + (setupResult.autoFail.length > 32 ? setupResult.autoFail.substring(0,30)+'…' : setupResult.autoFail) };
-      } else {
-        gi = gradeInfo(score, hasAny);
-      }
-
-      var posCls = posClass(d.position||'');
-      var otCls  = otClass(d.ot||'');
-
-      html += '<tr id="row-' + pid + '" data-grp="' + grp.label + '">'
-        + '<td><button class="ebtn' + (isExp?' open':'') + '" id="ebtn-' + pid + '" onclick="toggleRow(\'' + pair + '\')">' + (isExp?'▼':'▶') + '</button></td>'
-        + '<td class="tdl" style="font-weight:600">' + pair + '</td>'
-        + '<td class="prep-cell">' + renderPrepCell(pair, (d && Array.isArray(d.prep)) ? d.prep : emptyPrep()) + '</td>'
-        + (function(){ ALGN_ = structAlign(d); return ''; })()
-        + renderD1Cell(pair, d.d1struct,   structAlignCls(ALGN_,'first'))
-        + renderD1ChochCell(pair, d.d1choch, structAlignCls(ALGN_,''))
-        + renderH4Cell(pair, d.h4struct,     structAlignCls(ALGN_,''))
-        + renderH4ChochCell(pair, d.h4choch, structAlignCls(ALGN_,'last'))
-        + renderM15Cell(pair, d.m15dir, d.position)
-        + renderPositionCell(pair, d)
-        + '<td class="zone-cell">' + renderZoneCell(pair, d.zone) + '</td>'
-        + '<td class="' + otCls + '">'  + mkSel(pair, 'ot',  s.ot, d.ot||'', 82)       + '</td>'
-
-        + yns
-        + '<td>' + sc + '</td>'
-        + (function(){
-            var rrd = ls('fx_pair_' + pair + '_rr') || {};
-            var ratio = '--';
-            var ratioCls = 'color:var(--text3)';
-            if (rrd.entry && rrd.target && rrd.stop) {
-              var pipSz = ({default:0.0001,'USD/JPY':0.01,'EUR/JPY':0.01,'AUD/JPY':0.01,'NZD/JPY':0.01,'XAU/USD':0.01})[pair] || 0.0001;
-              var riskP = Math.abs(parseFloat(rrd.entry)-parseFloat(rrd.stop))/pipSz;
-              var rwrdP = Math.abs(parseFloat(rrd.target)-parseFloat(rrd.entry))/pipSz;
-              if (riskP > 0) {
-                var r = rwrdP/riskP;
-                ratio = r.toFixed(1);
-                ratioCls = r>=3 ? 'color:var(--green);font-weight:700' : r>=2 ? 'color:var(--amber);font-weight:700' : 'color:var(--red);font-weight:700';
-              }
-            }
-            return '<td style="text-align:center"><span style="font-size:15px;font-family:DM Mono,monospace;'+ratioCls+'">'+ratio+'</span></td>';
-          })()
-        + '<td><span class="grade ' + gi.cls + '">' + gi.lbl + '</span></td>'
-        + '</tr>'
-        + '<tr id="exp-' + pid + '" data-grp="' + grp.label + '"><td colspan="20" style="padding:0"></td></tr>';
-    });
-  });
-
-  tbody.innerHTML = html;
-  if (expandedPair) renderExpanded(expandedPair);
-}
-
-function toggleRow(pair) {
-  var pid = pair.replace('/','_');
-  if (expandedPair === pair) {
-    expandedPair = null;
-    var el = document.getElementById('exp-' + pid);
-    if (el) el.innerHTML = '<td colspan="20" style="padding:0"></td>';
-    var btn = document.getElementById('ebtn-' + pid);
-    if (btn) { btn.textContent = '▶'; btn.classList.remove('open'); }
-  } else {
-    if (expandedPair) {
-      var pp  = expandedPair.replace('/','_');
-      var pe  = document.getElementById('exp-' + pp);
-      if (pe) pe.innerHTML = '<td colspan="20" style="padding:0"></td>';
-      var pb  = document.getElementById('ebtn-' + pp);
-      if (pb) { pb.textContent = '▶'; pb.classList.remove('open'); }
-    }
-    expandedPair = pair;
-    var btn2 = document.getElementById('ebtn-' + pid);
-    if (btn2) { btn2.textContent = '▼'; btn2.classList.add('open'); }
-    renderExpanded(pair);
-  }
-}
 
 /* ══════════════════════════════
    FILTERS
@@ -6274,45 +6085,6 @@ function applyFilters() {
 
     row.style.display = (gradePass && otPass && sessPass && badgePass) ? '' : 'none';
   });
-}
-
-/* ══════════════════════════════
-   ANALYSIS PREP GRID
-══════════════════════════════ */
-function renderPrepGrid() {
-  var g = document.getElementById('prep-grid');
-  if (!g) return;
-  var html = '';
-  ALL_PAIRS.forEach(function(pair){
-    var d    = getPair(pair);
-    var prep = Array.isArray(d.prep) ? d.prep : emptyPrep();
-    var done = 0; prep.forEach(function(v){ if (v) done++; });
-    var pct  = Math.round(done / 11 * 100);
-    var col  = pct === 100 ? '#1E8449' : pct >= 50 ? '#F39C12' : '#C0392B';
-
-    var steps = '';
-    PREP_STEPS.forEach(function(step, i){
-      var ok = prep[i] || false;
-      steps += '<div class="ck-item" onclick="togglePrep(\'' + pair + '\',' + i + ')" style="background:' + (ok?'rgba(30,132,73,.07)':'rgba(255,255,255,.6)') + '">'
-        + '<div class="ck-num" style="font-size:15px;min-width:24px">' + (i+1) + '.</div>'
-        + '<div class="ck-box' + (ok?' done':'') + '" style="width:16px;height:16px">' + (ok?'<div class="ck-tick"></div>':'') + '</div>'
-        + '<span class="ck-lbl' + (ok?' done':'') + '" style="font-size:15px">' + step + '</span>'
-        + '</div>';
-    });
-
-    html += '<div class="prep-card">'
-      + '<div class="prep-card-hdr">'
-      +   '<span class="prep-pair" style="font-size:17px">' + pair + '</span>'
-      +   '<div style="display:flex;align-items:center;gap:6px">'
-      +     '<span style="font-size:16px;font-weight:700;color:' + col + ';font-family:DM Mono,monospace">' + done + '/11</span>'
-      +     '<button class="clr-btn" style="padding:6px 12px;font-size:14px" onclick="clearPrep(\'' + pair + '\')">Clear</button>'
-      +   '</div>'
-      + '</div>'
-      + '<div class="pb-wrap" style="margin-bottom:8px"><div class="pb-fill" style="width:' + pct + '%;background:' + col + '"></div></div>'
-      + '<div class="prep-steps">' + steps + '</div>'
-      + '</div>';
-  });
-  g.innerHTML = html;
 }
 
 function renderExpanded(pair) {
@@ -9169,16 +8941,6 @@ window.addEventListener('load', function(){
 
 
 
-function showJournalTab(id, el) {
-  if (id === 'admin' && typeof jrnGsStatus === 'function') jrnGsStatus();
-  document.querySelectorAll('#panel-journal .nav-tab').forEach(function(t){ t.classList.remove('on'); });
-  ['journal','streaks','admin'].forEach(function(tab){
-    var p = document.getElementById('jpanel-'+tab);
-    if(p) p.style.display = tab===id ? 'block' : 'none';
-  });
-  el.classList.add('on');
-}
-
 /* ══════════════════════════════
    JOURNAL & HABIT TRACKER
 ══════════════════════════════ */
@@ -9232,10 +8994,6 @@ function closeDialog(id){
   document.getElementById(id).style.display='none';
   document.body.style.overflow='';
   currentDialogContext = {type: null, day: null, date: null};
-}
-
-function closeOnOverlay(e,id){ 
-  if(e.target===document.getElementById(id)) closeDialog(id); 
 }
 
 /* ══════════════════════════════
@@ -10230,15 +9988,6 @@ function clearGoogleSheetsConfig() {
   }
 }
 
-function setYN(btn,type){
-  btn.closest('.yn-btns').querySelectorAll('.yn-btn').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-}
-function toggleReq(el){
-  var r=el.classList.contains('req');
-  el.classList.toggle('req',!r); el.classList.toggle('opt',r);
-  el.textContent=r?'Optional':'Required';
-}
 function toggleWeeklySummary(){
   var body=document.getElementById('ws-collapse-body');
   var hdr=document.getElementById('ws-collapse-hdr');
@@ -10622,122 +10371,8 @@ function finishClearToast(message) {
   setTimeout(function(){ toast.remove(); }, 3500);
 }
 
-function toggleWHExpand(hdr){
-  var body=hdr.nextElementSibling;
-  var arrow=hdr.querySelector('span');
-  var open=body.classList.contains('open');
-  body.classList.toggle('open',!open);
-  if(arrow) arrow.textContent=open?'▶':'▼';
-}
-function setWeekRating(id,val){
-  var stars=document.getElementById('stars-'+id).querySelectorAll('.rstar');
-  stars.forEach((s,i)=>s.classList.toggle('lit',i<val));
-  var numEl=document.getElementById('stars-'+id).closest('.week-hist-rating').querySelector('.rating-num');
-  if(numEl) numEl.textContent=val+'/10';
-}
-function showReset(btn){
-  // Hide all other open reset confirms
-  document.querySelectorAll('.reset-confirm').forEach(r=>r.style.display='none');
-  var rc=btn.nextElementSibling;
-  if(rc) rc.style.display='block';
-}
-function hideReset(btn){
-  btn.closest('.reset-confirm').style.display='none';
-}
-function confirmReset(btn,day){
-  btn.closest('.reset-confirm').style.display='none';
-
-  /* Previously this only repainted the card: the saved entries stayed in
-     localStorage, so the day reappeared on the next load and the reminder
-     system still counted it as complete. Clear the underlying data too.
-     The Sheets copy is left intact — that IS the archive. */
-  try{
-    var key='fx_journal_'+String(day).toLowerCase().replace(/\s+/g,'_');
-    localStorage.removeItem(key+'_pre');
-    localStorage.removeItem(key+'_post');
-  }catch(e){ console.warn('[MCJ] reset day storage clear failed:',e); }
-
-  // Visual feedback
-  var card=btn.closest('.day-card');
-  var scoreEl=card.querySelector('.day-score-val');
-  var pillRow=card.querySelector('.day-pill-row');
-  var preBtn=card.querySelector('.day-btn-pre');
-  var postBtn=card.querySelector('.day-btn-post');
-  scoreEl.textContent='—'; scoreEl.className='day-score-val empty';
-  if(scoreEl.nextElementSibling) scoreEl.nextElementSibling.textContent='Archived ✓';
-  pillRow.innerHTML='<span class="day-pill" style="background:var(--green-bg);color:var(--green);font-size:11px;font-weight:600;padding:2px 7px;border-radius:8px">Archived ✓</span>';
-  if(preBtn){ preBtn.textContent='Pre-Session'; preBtn.classList.remove('done'); }
-  if(postBtn){ postBtn.textContent='Post-Session'; postBtn.classList.remove('done'); }
-  // Show toast
-  var toast=document.createElement('div');
-  toast.style.cssText='position:fixed;bottom:20px;right:20px;background:var(--navy);color:#fff;padding:10px 18px;border-radius:var(--r);font-size:13px;font-weight:600;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.2)';
-  toast.textContent=day+' cleared \u00b7 Sheets copy kept';
-  document.body.appendChild(toast);
-  setTimeout(()=>toast.remove(),2500);
-
-  /* Keep the summary tiles, streaks and reminder state in step. */
-  try{ if(typeof updateWeekGlance==='function') updateWeekGlance(); }catch(e){}
-  try{ if(typeof refreshRulesBanner==='function') refreshRulesBanner(); }catch(e){}
-  try{ if(typeof renderRuleTrendChart==='function') renderRuleTrendChart(); }catch(e){}
-  try{ if(typeof jrnRenderStatus==='function') jrnRenderStatus(); }catch(e){}
-}
-
-
 </script>
 <script>
-
-function closeOnOverlay(e,id){ if(e.target===document.getElementById(id)) closeDialog(id); }
-function setYN(btn,type){
-  btn.closest('.yn-btns').querySelectorAll('.yn-btn').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-}
-function toggleReq(el){
-  var r=el.classList.contains('req');
-  el.classList.toggle('req',!r); el.classList.toggle('opt',r);
-  el.textContent=r?'Optional':'Required';
-}
-function toggleWHExpand(hdr){
-  var body=hdr.nextElementSibling;
-  var arrow=hdr.querySelector('span');
-  var open=body.classList.contains('open');
-  body.classList.toggle('open',!open);
-  if(arrow) arrow.textContent=open?'▶':'▼';
-}
-function setWeekRating(id,val){
-  var stars=document.getElementById('stars-'+id).querySelectorAll('.rstar');
-  stars.forEach((s,i)=>s.classList.toggle('lit',i<val));
-  var numEl=document.getElementById('stars-'+id).closest('.week-hist-rating').querySelector('.rating-num');
-  if(numEl) numEl.textContent=val+'/10';
-}
-function showReset(btn){
-  // Hide all other open reset confirms
-  document.querySelectorAll('.reset-confirm').forEach(r=>r.style.display='none');
-  var rc=btn.nextElementSibling;
-  if(rc) rc.style.display='block';
-}
-function hideReset(btn){
-  btn.closest('.reset-confirm').style.display='none';
-}
-function confirmReset(btn,day){
-  btn.closest('.reset-confirm').style.display='none';
-  // Visual feedback
-  var card=btn.closest('.day-card');
-  var scoreEl=card.querySelector('.day-score-val');
-  var pillRow=card.querySelector('.day-pill-row');
-  var preBtn=card.querySelector('.day-btn-pre');
-  var postBtn=card.querySelector('.day-btn-post');
-  scoreEl.textContent='—'; scoreEl.className='day-score-val empty';
-  if(scoreEl.nextElementSibling) scoreEl.nextElementSibling.textContent='Archived ✓';
-  pillRow.innerHTML='<span class="day-pill" style="background:var(--green-bg);color:var(--green);font-size:11px;font-weight:600;padding:2px 7px;border-radius:8px">Archived ✓</span>';
-  if(preBtn){ preBtn.textContent='Pre-Session'; preBtn.classList.remove('done'); }
-  if(postBtn){ postBtn.textContent='Post-Session'; postBtn.classList.remove('done'); }
-  // Show toast
-  var toast=document.createElement('div');
-  toast.style.cssText='position:fixed;bottom:20px;right:20px;background:var(--navy);color:#fff;padding:10px 18px;border-radius:var(--r);font-size:13px;font-weight:600;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.2)';
-  toast.textContent=day+' archived to Weekly Summary';
-  document.body.appendChild(toast);
-  setTimeout(()=>toast.remove(),2500);
-}
 
 function showJournalTab(id, el) {
   document.querySelectorAll('#panel-journal .nav-tab').forEach(function(t){ t.classList.remove('on'); });
