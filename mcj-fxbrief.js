@@ -116,6 +116,57 @@
     return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86400000);
   }
 
+  /* ── Vocabulary ─────────────────────────────────────────────────────── */
+
+  /* The Sheet holds whatever the scheduled task wrote on the day. Briefs
+     written before 21 Dec 2026 use the old terms ("Drop risk", "Faded",
+     "USD drop"); later ones use the new ones. Both map to the same display
+     label here, so older days re-read in today's words and the Sheet needs
+     no migration. Anything unrecognised is shown verbatim rather than
+     dropped — the writer is prose and will eventually say something new. */
+
+  function norm(v) { return String(v == null ? "" : v).trim().toLowerCase(); }
+
+  function labelFlag(value) {
+    var v = norm(value);
+    if (v === "drop risk"   || v === "overbought") return "Overbought";
+    if (v === "bounce risk" || v === "oversold")   return "Oversold";
+    if (v === "clear" || v === "neither" || v === "normal") return "Neither";
+    return value;
+  }
+
+  /* Reaction is stated in the direction it happened, so it can be read
+     against the Bias chip without translating. With a Neutral bias there
+     is no reference direction to name, so it stays undirected. */
+  function labelReaction(value, bias) {
+    var v = norm(value), b = norm(bias);
+    var dir = b === "bullish" ? "Bullish" : b === "bearish" ? "Bearish" : "";
+    if (v === "held")  return dir ? dir + " move held"  : "Move held";
+    if (v === "faded") return dir ? dir + " move faded" : "Move faded";
+    if (v === "reversed") {
+      if (b === "bullish") return "Turned bearish instead";
+      if (b === "bearish") return "Turned bullish instead";
+      return "Turned the other way";
+    }
+    if (v === "unconfirmed") return "No clear read";
+    return value;
+  }
+
+  function labelPullback(value) {
+    var raw = String(value == null ? "" : value).trim();
+    var m = raw.match(/^(.+?)\s+(drop|bounce)$/i);
+    if (!m) return raw;
+    return m[1] + (m[2].toLowerCase() === "drop" ? " overbought" : " oversold");
+  }
+
+  /* True when the market did not back a directional bias — old vocabulary
+     ("faded", "reversed") and new ("Bearish move faded", "Turned bullish
+     instead") alike. */
+  function notBacked(reaction) {
+    var v = norm(reaction);
+    return v.indexOf("faded") >= 0 || v.indexOf("reversed") >= 0 || v.indexOf("turned") >= 0;
+  }
+
   /* ── Chips ──────────────────────────────────────────────────────────── */
 
   /* Chip colour is decided by the VALUE, and an unrecognised value falls
@@ -133,9 +184,9 @@
       return "grey";
     }
     if (kind === "flag") {
-      if (v === "drop risk") return "amber";
-      if (v === "bounce risk") return "blue";
-      if (v === "clear") return "grey";
+      if (v === "drop risk"   || v === "overbought") return "amber";
+      if (v === "bounce risk" || v === "oversold")   return "blue";
+      if (v === "clear" || v === "neither" || v === "normal") return "grey";
       return "grey";
     }
     if (kind === "bias" || kind === "call") {
@@ -144,13 +195,16 @@
       return "grey";
     }
     if (kind === "reaction") {
-      if (v === "held") return "green";
-      if (v === "faded" || v === "reversed") return "amber";
+      /* "held" must be tested before the rest: "Bearish move held" also
+         contains no other keyword, but ordering keeps it explicit. */
+      if (v.indexOf("held") >= 0) return "green";
+      if (v.indexOf("faded") >= 0 || v.indexOf("reversed") >= 0 ||
+          v.indexOf("turned") >= 0) return "amber";
       return "grey";
     }
     if (kind === "pullback") {
-      if (v.indexOf("drop") >= 0) return "amber";
-      if (v.indexOf("bounce") >= 0) return "blue";
+      if (v.indexOf("drop") >= 0 || v.indexOf("overbought") >= 0) return "amber";
+      if (v.indexOf("bounce") >= 0 || v.indexOf("oversold") >= 0) return "blue";
       return null;
     }
     if (kind === "result") {
@@ -425,17 +479,20 @@
 
   /* 5 · Pullback risk */
   FXBrief.prototype.pullback = function (rows) {
-    var s = section("Pullback risk check");
+    var s = section("Is any currency overbought or oversold?");
     s.appendChild(keyBox([
-      { term: "Drop risk", text: "= the currency is stretched at a high, so it may fall back even though the trend is up. Don't chase longs in it." },
-      { term: "Bounce risk", text: "= the currency is stretched at a low, so it may rise even though the trend is down. Don't chase shorts in it." },
-      { text: "Flag shows when 2 or more of the 3 checks are ticked. It warns about timing. It doesn't change the bias." }
+      { term: "Overbought", text: "= it has run a long way up, so expect a dip before it goes higher." },
+      { term: "Oversold", text: "= it has run a long way down, so expect a bounce before it falls further." },
+      { text: "This is about when you enter. It doesn't change the bias." }
     ]));
     if (!rows.length) { s.appendChild(el("p", "fxb-none", "Nothing recorded for this day.")); return s; }
-    s.appendChild(table(["Ccy", "At an extreme", "RSI >70 / <30", "Risk mood turning", "Flag", "What it means for you"],
+    /* No instruction in this table: the same condition means opposite
+       things on opposite sides of a pair, so the action lives in the pair
+       row, which knows which side the currency is on. */
+    s.appendChild(table(["Ccy", "Where it is", "RSI", "Mood shifting", "State", "What this means"],
       rows.map(function (r) {
         return [r.currency, r.at_an_extreme, r.rsi, r.risk_mood_turning,
-                chip("flag", r.flag), r.what_it_means];
+                chip("flag", labelFlag(r.flag)), r.what_it_means];
       })));
     return s;
   };
@@ -444,31 +501,33 @@
   FXBrief.prototype.pairs = function (rows) {
     var s = section("Pair analysis");
     s.appendChild(keyBox([
-      { term: "Bias", text: "= where the fundamentals point the pair: Bullish (up), Bearish (down), Neutral (no edge)." },
-      { term: "Reaction", text: "= what price did after the news. Held: price kept the move, so the market agrees. Faded: price moved with the news, then gave most of it back, so conviction is weak. Reversed: price ended up going the opposite way, so the market disagrees for now. Unconfirmed: no reliable report yet." }
+      { term: "Bias", text: "= where the fundamentals point: Bullish (up), Bearish (down), Neutral (no edge)." },
+      { term: "News check", text: "= what price did after the news, said in the direction it happened. Held means the market agrees. Faded means it moved then gave most of it back. Turned the other way means the market disagrees for now." },
+      { term: "Pullback", text: "= which currency in the pair is overbought or oversold right now." }
     ]));
     if (!rows.length) { s.appendChild(el("p", "fxb-none", "Nothing recorded for this day.")); return s; }
 
     var ordered = orderPairs(rows);
-    s.appendChild(table(["Pair", "Bias", "Reaction", "Pullback", "Why", "Catalyst", "Read"],
+    s.appendChild(table(["Pair", "Bias", "News check", "Pullback", "Why", "Catalyst", "What to do"],
       ordered.map(function (r) {
-        return [r.pair, chip("bias", r.bias), chip("reaction", r.reaction),
-                chip("pullback", r.pullback), r.why, r.catalyst, r.read];
+        return [r.pair, chip("bias", r.bias),
+                chip("reaction", labelReaction(r.reaction, r.bias)),
+                chip("pullback", labelPullback(r.pullback)),
+                r.why, r.catalyst, r.read];
       })));
 
     /* The warning that matters: a directional bias the market did not back. */
     var n = 0;
     ordered.forEach(function (r) {
-      var b = String(r.bias || "").toLowerCase();
-      var x = String(r.reaction || "").toLowerCase();
-      if ((b === "bullish" || b === "bearish") && (x === "faded" || x === "reversed")) n++;
+      var b = norm(r.bias);
+      if ((b === "bullish" || b === "bearish") && notBacked(r.reaction)) n++;
     });
     if (n > 0) {
       var w = el("p", "fxb-warn");
       w.appendChild(el("span", null, "⚠ "));
       w.appendChild(document.createTextNode(
-        "News didn't follow through on " + n + " pair" + (n === 1 ? "" : "s") +
-        ". Wait for D1/H4 structure to confirm before acting on the bias."));
+        "On " + n + " pair" + (n === 1 ? "" : "s") + " the news move didn't hold." +
+        " Let D1 or H4 structure confirm before you act on the bias."));
       s.appendChild(w);
     }
     return s;
@@ -527,6 +586,10 @@
     },
     /* Exposed for tests and for the Suite's own diagnostics. */
     _chipTone: chipTone,
+    _labelFlag: labelFlag,
+    _labelReaction: labelReaction,
+    _labelPullback: labelPullback,
+    _notBacked: notBacked,
     _fmtDate: fmtDate,
     _fmtShort: fmtShort,
     _todayAedt: todayAedt,
