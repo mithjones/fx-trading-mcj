@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCJ FX Brief</title>
+<!--
+  Pop-out window for the FX Brief, on the same pattern as mcj-alerts.html.
+
+  It is a shell. Every pixel below the chrome is rendered by mcj-fxbrief.js,
+  the SAME module the Suite tab mounts - so the two cannot drift. It fetches
+  on its own rather than reading from the opener, so it keeps working if the
+  Suite tab is closed.
+-->
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="mcj-fxbrief.css">
+<style>
+  html, body { margin:0; padding:0; background:var(--fxb-bg); }
+  .fxb-shell { max-width:1180px; margin:0 auto; padding:18px 22px 40px; }
+  .fxb-brand {
+    display:flex; align-items:center; gap:10px;
+    font-family:'DM Mono', ui-monospace, monospace; font-weight:700;
+    letter-spacing:.08em; font-size:13px; color:var(--fxb-navy);
+    padding-bottom:12px; border-bottom:1px solid var(--fxb-border); margin-bottom:16px;
+  }
+  .fxb-brand .dot { width:8px; height:8px; border-radius:50%; background:#1E8449; }
+</style>
+</head>
+<body>
+  <div class="fxb-shell">
+    <div class="fxb-brand"><span class="dot"></span> MCJ FX BRIEF</div>
+    <div id="fxb-root"></div>
+  </div>
+
+  <script src="mcj-fxbrief.js"></script>
+  <script>
+    (function () {
+      var root = document.getElementById('fxb-root');
+      /* popout:true suppresses the "Pop out" button - a pop-out that can pop
+         itself out again is a paper cut, not a feature. */
+      MCJFXBrief.mount(root, { popout: true });
+
+      /* The brief is written once a weekday morning, so polling hard would
+         be pointless. A quiet re-check every 10 minutes while the window is
+         visible is enough to pick up the day's run without the user
+         remembering to press Refresh. */
+      setInterval(function () {
+        if (document.hidden) return;
+        if (MCJFXBrief.view) MCJFXBrief.view.refresh();
+      }, 10 * 60 * 1000);
+    })();
+  </script>
+</body>
+</html>

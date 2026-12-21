@@ -2469,6 +2469,7 @@ body{padding-top:38px !important}
   <button class="nav-tab" onclick="showTab('prep',this)">Analysis prep</button>
   <button class="nav-tab" onclick="showTab('risk',this)">Risk manager</button>
   <button class="nav-tab" onclick="showTab('weekly',this)">Weekly view</button>
+  <button class="nav-tab" onclick="showTab('fxbrief',this)">FX Brief</button>
   <button class="nav-tab" onclick="showTab('strategy',this)">My Strategy and Edge</button>
   <button class="nav-tab" onclick="showTab('config',this)">Points config</button>
   <button class="nav-tab" onclick="showTab('settings',this)">Settings</button>
@@ -2744,6 +2745,17 @@ body{padding-top:38px !important}
      MY STRATEGY AND EDGE TAB — rendered by renderStrategyTab()
      from STRATEGY_STATS. Checkboxes are not persisted.
 ══════════════════════════════════════════════════════ -->
+<!-- FX Brief: read-only view of the daily fundamental brief. Every pixel
+     below is rendered by mcj-fxbrief.js, the same module the pop-out window
+     mounts, so the two cannot drift apart. -->
+<div id="panel-fxbrief" class="panel">
+  <!-- .page wrapper matches every other panel in the Suite; without it the
+       brief runs edge to edge while the tabs either side of it are inset. -->
+  <div class="page">
+    <div id="fxb-root" class="fxb-root"></div>
+  </div>
+</div>
+
 <div id="panel-strategy" class="panel">
   <div class="page">
     <div id="strategy-root" class="sg-wrap"></div>
@@ -2781,6 +2793,16 @@ body{padding-top:38px !important}
       <div class="settings-grid">
         <div class="set-section"><div class="set-lbl">Position options</div><textarea id="set-pos" class="set-ta" oninput="saveSettings();renderTable()"></textarea></div>
         <div class="set-section"><div class="set-lbl">Order type options</div><textarea id="set-ot" class="set-ta" oninput="saveSettings();renderTable()"></textarea></div>
+      </div>
+      <div class="set-section" style="margin-top:16px">
+        <div class="set-lbl">FX Brief reader URL</div>
+        <input id="set-fxb-url" type="text" class="set-ta" style="min-height:0;height:34px;font-family:'DM Mono',monospace;font-size:12px"
+               placeholder="https://script.google.com/macros/s/.../exec"
+               oninput="saveFxbUrl(this.value)">
+        <div style="font-size:11.5px;color:var(--text3);margin-top:5px">
+          The Apps Script web app that reads the MCJ FX Brief sheet. Paste the
+          <b>/exec</b> URL, not the googleusercontent redirect. Leave blank to use the built-in default.
+        </div>
       </div>
     </div>
   </div>
@@ -3635,7 +3657,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.14-alertfix';
+window.MCJ_VERSION = '2026.12.21-fxbrief';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -4172,6 +4194,18 @@ function saveSettings() {
   ls('fx_settings', s);
   rebuildOtFilter();
 }
+
+/* The FX Brief reader URL is NOT part of fx_settings: it belongs to the
+   brief module, which the pop-out window loads without any of the Suite's
+   state. Keeping it under the module's own key means both read the same
+   value. Blank clears the override and falls back to the built-in default. */
+function saveFxbUrl(v) {
+  if (typeof MCJFXBrief === 'undefined') return;
+  MCJFXBrief.setUrl(v);
+  /* Re-fetch straight away so a wrong paste shows its error immediately,
+     rather than the next time the tab is opened. */
+  if (FXB_MOUNTED && MCJFXBrief.view) MCJFXBrief.view.refresh();
+}
 function rebuildOtFilter() {
   var cont = document.getElementById('mf-ot-opts');
   if (!cont) return;
@@ -4195,6 +4229,15 @@ function loadSettingsUI() {
     var el = document.getElementById('set-' + k);
     if (el) el.value = s[k].join('\n');
   });
+  /* Show the stored override only. An empty box means "using the default",
+     which is true and is what the helper text says — pre-filling it with the
+     built-in URL would make a default look like a choice. */
+  var fx = document.getElementById('set-fxb-url');
+  if (fx) {
+    var stored = '';
+    try { stored = localStorage.getItem('fxb_url') || ''; } catch (e) {}
+    fx.value = stored;
+  }
 }
 
 /* ══════════════════════════════
@@ -4777,8 +4820,25 @@ function prepDlgDeleteAlerts() {
     headers:{ 'Content-Type':'application/json', 'X-MCJ-Key':PD_ALERT_KEY },
     body: JSON.stringify({ ids: ids })
   })
-  .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-  .then(function(){
+  /* Read the body even on failure. The Worker returns {error, detail} with a
+     real reason; throwing on the status alone threw that away and left
+     "HTTP 500" on screen with nothing to act on. */
+  .then(function(r){
+    return r.json().catch(function(){ return null; }).then(function(body){
+      if (r.ok) return body;
+      var why = body && (body.detail || body.error);
+      throw new Error('HTTP ' + r.status + (why ? ' — ' + why : ''));
+    });
+  })
+  .then(function(res){
+    /* The Worker reports a delete that matched nothing rather than faking
+       success; say so instead of removing rows that are still there. */
+    if (res && res.status === 'none_matched') {
+      PD_SELECTED = {};
+      loadPrepDialogAlerts();
+      alert('Nothing was deleted — those alerts were already gone. Refreshed.');
+      return;
+    }
     PD_ALERTS = PD_ALERTS.filter(function(a){ return !PD_SELECTED[a.id]; });
     /* Same channel the pop-out listens on, so it updates immediately
        rather than waiting out its own poll. */
@@ -7041,6 +7101,17 @@ function showTab(id, el) {
   if (id === 'prep')   renderPrepGrid();
   if (id === 'config') renderConfigRows();
   if (id === 'strategy') renderStrategyTab();
+  /* Mounted on first view, not at load: the brief costs a network call and
+     most sessions never open this tab. Later visits just refresh. */
+  if (id === 'fxbrief') showFxBrief();
+}
+
+var FXB_MOUNTED = false;
+function showFxBrief() {
+  var host = document.getElementById('fxb-root');
+  if (!host || typeof MCJFXBrief === 'undefined') return;
+  if (!FXB_MOUNTED) { FXB_MOUNTED = true; MCJFXBrief.mount(host); }
+  else if (MCJFXBrief.view) { MCJFXBrief.view.refresh(); }
 }
 
 /* ══════════════════════════════
@@ -15758,6 +15829,8 @@ function renderCTW(f, tk, weeks){
 </script>
 
 <!-- MCJ live risk + Executions tab. Must load AFTER the Suite's own scripts. -->
+<link rel="stylesheet" href="mcj-fxbrief.css">
+<script src="mcj-fxbrief.js"></script>
 <script src="mcj-live-risk.js"></script>
 </body>
 </html>
