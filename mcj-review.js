@@ -13,7 +13,7 @@
        Script, instead of the artifact's private store
      • block 4 — Suite glue: fetch, mount, controls, tab wiring
 
-   In:  <fx_sync_webapp_url>?action=review  → tz + Review_Notes
+   In:  <mo_script_url>?action=review  → tz + Review_Notes
         the Suite's own `data` / `tkData` / `wlData` / `setupDefs` arrays
    Out: POST action=reviewSave, one row at a time.                          */
 
@@ -1145,7 +1145,7 @@ dash.draw('prevgoals', (el) => {
    queued rows up and push them to TradeZella.
    ====================================================================== */
 
-var RV_SAVE_URL = null;          // set by the glue from fx_sync_webapp_url
+var RV_SAVE_URL = null;          // set by the glue from mo_script_url
 
 window.MCJnotes = (function () {
   var loadedKey = null, dirty = false, saving = false;
@@ -1344,8 +1344,12 @@ var RV = {
   error: null
 };
 
+/* The MO Tracker's Apps Script, under 'mo_script_url' — the same key
+   loadSetupsFromSheet and handlePull use. NOT 'fx_sync_webapp_url', which
+   is the separate FX Tracker script writing to the FXState tab: that one
+   has no Review_Notes and no ?action=review. */
 function rvSyncUrl() {
-  try { return localStorage.getItem('fx_sync_webapp_url') || ''; } catch (e) { return ''; }
+  try { return localStorage.getItem('mo_script_url') || ''; } catch (e) { return ''; }
 }
 
 /* ---- the MO sections read the Suite's own arrays, not the sheet ------- */
@@ -1498,7 +1502,7 @@ function rvLoad() {
   RV.url = rvSyncUrl();
   MCJnotes._setUrl(RV.url);
   if (!RV.url) {
-    RV.error = 'No Google Sheets URL set. Add it in Settings.';
+    RV.error = 'No MO Tracker script URL set. Add it on the MO Tracker > Admin tab.';
     return Promise.resolve(false);
   }
   RV.loading = true;
