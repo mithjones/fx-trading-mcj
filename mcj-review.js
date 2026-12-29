@@ -240,7 +240,11 @@
     tc.forEach(function (c, i) { ti[c] = i; });
     var TRADE_COLS = ['public_uid', 'symbol', 'side', 'result', 'net_profits',
                       'entry_time', 'exit_time', 'hold_time_seconds',
-                      'playbooks', 'realized_rr'];
+                      'playbooks', 'realized_rr',
+                      /* the MT5 ticket — the join key to the Worker's
+                         /executions context. Absent in older sync files,
+                         which is why every consumer treats it as optional. */
+                      'external_trade_id'];
 
     var trades = (tz.trades || []).map(function (r) {
       var o = {};
@@ -330,7 +334,10 @@ window.MCJ = (function () {
     const t = String(r.entry_time || '');
     const rr = r.realized_rr === '' || r.realized_rr == null ? null : +r.realized_rr;
     const x = String(r.exit_time || r.entry_time || '');
-    return { uid: r.public_uid, date: x.slice(0, 10), entryDate: t.slice(0, 10), hour: +t.slice(11, 13), pair: r.symbol, side: r.side, win: r.result === 'win', pl: +r.net_profits || 0, rr: isFinite(rr) ? rr : null, hold: +r.hold_time_seconds || 0, strategy: r.playbooks || 'No strategy' };
+    return { uid: r.public_uid, date: x.slice(0, 10), entryDate: t.slice(0, 10), hour: +t.slice(11, 13), pair: r.symbol, side: r.side, win: r.result === 'win', pl: +r.net_profits || 0, rr: isFinite(rr) ? rr : null, hold: +r.hold_time_seconds || 0, strategy: r.playbooks || 'No strategy',
+      /* the MT5 ticket, which is how a trade joins to its checklist context.
+         Blank on sync files written before external_trade_id was added. */
+      ticket: r.external_trade_id || '' };
   });
   const stats = (list) => {
     const n = list.length, w = list.filter((t) => t.win), l = list.filter((t) => !t.win);
@@ -544,6 +551,138 @@ dash.calc('kpi', {
     return ['pl', 'trades', 'wr', 'avgWin', 'avgLoss', 'pf', 'avgR', 'exp', 'runners', 'quick', 'best', 'worst']
       .map((k) => ({ metric: k, cur: cur[k], prev: prev[k], avg4: avg(k) }));
   },
+});
+
+/* Grade bands are the Suite's own, from the Grade legend on the Legends tab:
+   A+ >= 80, A 65-79, B 50-64, No trade < 50. Read off that legend rather
+   than guessed, because a band that disagrees with the checklist would make
+   this whole section quietly wrong. */
+const GRADE_BANDS = [
+  { key: 'ap', label: 'A+ (\u2265 80)', min: 80, max: Infinity },
+  { key: 'a',  label: 'A (65\u201379)',  min: 65, max: 79.999 },
+  { key: 'b',  label: 'B (50\u201364)',  min: 50, max: 64.999 },
+  { key: 'no', label: 'No trade (< 50)', min: -Infinity, max: 49.999 }
+];
+const PREP_BANDS = [
+  { label: 'Full checklist', test: (d, m) => m && d >= m },
+  { label: 'Most of it',     test: (d, m) => m && d >= m * 0.7 && d < m },
+  { label: 'Under 70%',      test: (d, m) => m && d < m * 0.7 }
+];
+
+function bullBear(v) {
+  const s = String(v || '').toLowerCase();
+  if (!s) return null;
+  if (s.indexOf('bull') >= 0) return 'bull';
+  if (s.indexOf('bear') >= 0) return 'bear';
+  if (s.indexOf('neutral') >= 0 || s.indexOf('range') >= 0) return 'neutral';
+  return null;
+}
+
+function agreeLabel(c) {
+  const d = bullBear(c.d1struct), h = bullBear(c.h4struct);
+  if (!d || !h) return null;
+  if (d === 'neutral' || h === 'neutral') return 'One side neutral';
+  return d === h ? 'D1 and H4 agreed' : 'D1 and H4 conflicted';
+}
+
+/* One bucket's figures. Kept identical in shape to the KPI rows so the
+   tables read the same way as the rest of the page. */
+function bucketStats(rows) {
+  const n = rows.length;
+  const wins = rows.filter((r) => r.win).length;
+  const pl = d3.sum(rows, (r) => r.pl);
+  const rs = rows.filter((r) => r.rr != null).map((r) => r.rr);
+  return {
+    trades: n,
+    win: n ? wins / n : null,
+    pl: pl,
+    avgR: rs.length ? d3.mean(rs) : null,
+    exp: n ? pl / n : null
+  };
+}
+
+dash.calc('setupq', {
+  inputs: ['trades', 'exec'],
+  title: 'Setup quality against outcome',
+  description: 'Joins each closed trade in the period to the checklist context captured when it was opened. The join key is the MT5 ticket: TradeZella carries it as external_trade_id, the Worker as ticket.',
+  fn: (trades, execRows) => {
+    const { start, end } = MCJ.sel(dash.params());
+    const byTicket = {};
+    (execRows || []).forEach((t) => {
+      const k = String(t.ticket || '').trim();
+      if (k && t.context && Object.keys(t.context).length) byTicket[k] = t.context;
+    });
+
+    const all = MCJ.trades(trades).filter((t) => t.date >= start && t.date <= end);
+    const joined = [], missing = [];
+    all.forEach((t) => {
+      const c = byTicket[String(t.ticket || '').trim()];
+      if (c) joined.push(Object.assign({}, t, { ctx: c }));
+      else missing.push(t);
+    });
+
+    const group = (rows, labelOf) => {
+      const out = new Map();
+      rows.forEach((r) => {
+        const l = labelOf(r);
+        if (l == null) return;
+        if (!out.has(l)) out.set(l, []);
+        out.get(l).push(r);
+      });
+      return out;
+    };
+    const toRows = (map, order) => {
+      const keys = order ? order.filter((k) => map.has(k)) : [...map.keys()].sort();
+      return keys.map((k) => Object.assign({ label: k }, bucketStats(map.get(k))));
+    };
+
+    const score = (r) => {
+      const v = r.ctx.checklist_score;
+      return (v === 0 || v) && isFinite(+v) ? +v : null;
+    };
+
+    const gradeRows = toRows(group(joined, (r) => {
+      const v = score(r);
+      if (v == null) return null;
+      const b = GRADE_BANDS.find((g) => v >= g.min && v <= g.max);
+      return b ? b.label : null;
+    }), GRADE_BANDS.map((g) => g.label));
+
+    const agreeRows = toRows(group(joined, (r) => agreeLabel(r.ctx)),
+      ['D1 and H4 agreed', 'D1 and H4 conflicted', 'One side neutral']);
+
+    const prepRows = toRows(group(joined, (r) => {
+      const done = +r.ctx.prep_done, max = +r.ctx.prep_max;
+      if (!isFinite(done) || !isFinite(max) || !max) return null;
+      const b = PREP_BANDS.find((p) => p.test(done, max));
+      return b ? b.label : null;
+    }), PREP_BANDS.map((p) => p.label));
+
+    const orderRows = toRows(group(joined, (r) => r.ctx.order_type || null));
+
+    return {
+      covered: joined.length,
+      total: all.length,
+      ungraded: missing.length,
+      grade: gradeRows,
+      agree: agreeRows,
+      prep: prepRows,
+      order: orderRows,
+      rows: joined.map((r) => ({
+        uid: r.uid,
+        grade: (() => {
+          const v = score(r);
+          if (v == null) return null;
+          const b = GRADE_BANDS.find((g) => v >= g.min && v <= g.max);
+          return b ? b.label.split(' ')[0] : null;
+        })(),
+        d1: r.ctx.d1struct || null,
+        h4: r.ctx.h4struct || null,
+        prep: (+r.ctx.prep_max) ? (r.ctx.prep_done + '/' + r.ctx.prep_max) : null,
+        order: r.ctx.order_type || null
+      }))
+    };
+  }
 });
 
 dash.calc('tzpl', {
@@ -1065,6 +1204,90 @@ dash.draw('trendtbl', (tb) => {
 const pinList = () => { const pd = dash.data('pins'); const saved = pd.status === 'ok' ? pd.data.find((x) => x.id === 'pins') : null; return saved && Array.isArray(saved.tags) ? saved.tags : MCJ.DEFAULT_PINS; };
 const tagSort = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
 
+/* One bucket table. Shared by all four cuts so they cannot drift apart. */
+function setupqTable(rows, firstHeading) {
+  const tbl = document.createElement('table');
+  tbl.className = 'rv-t';
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  [firstHeading, 'Trades', 'Win %', 'Net P&L', 'Avg R', 'Expectancy'].forEach((h) => {
+    const th = document.createElement('th'); th.textContent = h; htr.append(th);
+  });
+  thead.append(htr);
+  const tb = document.createElement('tbody');
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    const cells = [
+      r.label,
+      String(r.trades),
+      r.win == null ? '\u2014' : Math.round(r.win * 100) + '%',
+      MCJ.money(r.pl),
+      r.avgR == null ? '\u2014' : (r.avgR > 0 ? '+' : '') + r.avgR.toFixed(2),
+      r.exp == null ? '\u2014' : MCJ.money(r.exp)
+    ];
+    cells.forEach((v, i) => {
+      const td = document.createElement('td');
+      td.textContent = v;
+      if (i === 3 || i === 5) td.className = r.pl < 0 ? 'rv-bad' : 'rv-good';
+      tr.append(td);
+    });
+    /* A bucket of one or two trades is not evidence. Say so on the row
+       rather than letting it read like a finding. */
+    if (r.trades < 3) tr.title = 'Only ' + r.trades + ' trade' + (r.trades === 1 ? '' : 's') +
+      ' \u2014 too few to read anything into';
+    tb.append(tr);
+  });
+  tbl.append(thead, tb);
+  return tbl;
+}
+
+dash.draw('setupq', (el) => {
+  const d = dash.data('setupq');
+  el.replaceChildren();
+  if (d.status !== 'ok' || !d.data) { el.textContent = '\u2014'; return; }
+  const s = d.data;
+
+  const cov = document.createElement('p');
+  cov.className = 'rv-cov';
+  if (!s.total) {
+    cov.textContent = 'No trades closed in this period.';
+    el.append(cov);
+    return;
+  }
+  if (!s.covered) {
+    cov.textContent = 'None of this period\u2019s ' + s.total + ' trades has checklist context. ' +
+      'Context is captured when a trade is opened from the checklist, and is stored ' +
+      'against its MT5 ticket \u2014 trades opened another way have none.';
+    el.append(cov);
+    return;
+  }
+  cov.innerHTML = '';
+  cov.append(document.createTextNode('Context captured for '));
+  const b = document.createElement('b');
+  b.textContent = s.covered + ' of ' + s.total;
+  cov.append(b, document.createTextNode(
+    ' closed trades this period. The ' + s.ungraded + ' without are left out of every table below.'));
+  el.append(cov);
+
+  const grid = document.createElement('div');
+  grid.className = 'rv-sq-grid';
+  [['By grade', 'Your own grade at entry. A+ \u2265 80, A 65\u201379, B 50\u201364.', s.grade, 'Grade'],
+   ['By D1 / H4 agreement', 'Structure at entry, from the checklist.', s.agree, 'At entry'],
+   ['By prep score', 'How much of the checklist was finished.', s.prep, 'Prep'],
+   ['By order type', 'How the entry was placed.', s.order, 'Order type']
+  ].forEach(([title, sub, rows, head]) => {
+    if (!rows || !rows.length) return;
+    const box = document.createElement('div');
+    const h = document.createElement('h3'); h.textContent = title;
+    const p = document.createElement('p'); p.className = 'rv-sq-sub'; p.textContent = sub;
+    const wrap = document.createElement('div'); wrap.className = 'rv-tw';
+    wrap.append(setupqTable(rows, head));
+    box.append(h, p, wrap);
+    grid.append(box);
+  });
+  el.append(grid);
+});
+
 dash.draw('tzpl', (el) => {
   const d = dash.data('tzpl');
   if (d.status !== 'ok' || !d.data) { el.hidden = true; return; }
@@ -1088,7 +1311,15 @@ dash.draw('tradelist', (el) => {
   if (!rows.length) { el.textContent = 'No trades closed in this period.'; return; }
   const tbl = document.createElement('table');
   tbl.className = 'rv-t';
-  const head = ['Closed', 'Opened', 'Pair', 'Side', 'Result', 'Net P&L', 'R', 'Strategy'];
+  /* Setup columns come from the same join the section above uses, so a row
+     either has all of them or none. */
+  const sq = dash.data('setupq');
+  const ctxBy = {};
+  if (sq.status === 'ok' && sq.data) (sq.data.rows || []).forEach((r) => { ctxBy[r.uid] = r; });
+  const anyCtx = Object.keys(ctxBy).length > 0;
+  const head = ['Closed', 'Opened', 'Pair', 'Side']
+    .concat(anyCtx ? ['Grade', 'D1 / H4', 'Prep', 'Order type'] : [])
+    .concat(['Result', 'Net P&L', 'R', 'Strategy']);
   const thead = document.createElement('thead');
   const htr = document.createElement('tr');
   head.forEach((h) => { const th = document.createElement('th'); th.textContent = h; htr.append(th); });
@@ -1096,23 +1327,30 @@ dash.draw('tradelist', (el) => {
   const tb = document.createElement('tbody');
   rows.forEach((r) => {
     const tr = document.createElement('tr');
-    const cells = [
-      MCJ.label('week', r.date) ? r.date : r.date,
-      r.opened,
-      r.pair,
-      r.side === 'long' ? 'Long' : 'Short',
-      r.result,
-      MCJ.money(r.pl),
-      r.rr == null ? '\u2014' : (r.rr > 0 ? '+' : '') + r.rr.toFixed(2) + 'R',
-      r.strategy || '\u2014'
-    ];
+    const c = ctxBy[r.uid];
+    const dash2 = '\u2014';
+    const cells = [r.date, r.opened, r.pair, r.side === 'long' ? 'Long' : 'Short']
+      .concat(anyCtx ? [
+        (c && c.grade) || dash2,
+        c && (c.d1 || c.h4) ? ((c.d1 || '?') + ' / ' + (c.h4 || '?')) : dash2,
+        (c && c.prep) || dash2,
+        (c && c.order) || dash2
+      ] : [])
+      .concat([
+        r.result,
+        MCJ.money(r.pl),
+        r.rr == null ? dash2 : (r.rr > 0 ? '+' : '') + r.rr.toFixed(2) + 'R',
+        r.strategy || dash2
+      ]);
+    const plAt = cells.length - 3, resAt = cells.length - 4;
     cells.forEach((v, i) => {
       const td = document.createElement('td');
       td.textContent = v;
-      if (i === 5) td.className = r.pl < 0 ? 'rv-bad' : 'rv-good';
-      if (i === 4) td.className = r.result === 'Win' ? 'rv-good' : 'rv-bad';
+      if (i === plAt) td.className = r.pl < 0 ? 'rv-bad' : 'rv-good';
+      if (i === resAt) td.className = r.result === 'Win' ? 'rv-good' : 'rv-bad';
       tr.append(td);
     });
+    if (anyCtx && !c) tr.classList.add('rv-none');
     /* A trade opened before this period started: the reason a month can show
        one fewer trade than a date filter on the broker side. */
     if (r.carried) tr.title = 'Opened ' + r.opened + ', before this period';
@@ -1449,7 +1687,7 @@ window.MCJpins = {
    BLOCK 4 — Suite glue
    ====================================================================== */
 
-var RV_MARKUP = "<div class=\"rv\" id=\"review\">\n  <header id=\"top\">\n    <h1 class=\"rv-title\">MCJ Trading Review</h1>\n    <p class=\"rv-take\">Net P&amp;L <b data-draw=\"t-pl\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=pl\" class=\"dash-skeleton\">\u2014</b> from <b data-draw=\"t-n\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=trades\" class=\"dash-skeleton\">\u2014</b> trades, win rate <b data-draw=\"t-wr\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=wr\" class=\"dash-skeleton\">\u2014</b>, and <b data-draw=\"t-mo\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=mos\" class=\"dash-skeleton\">\u2014</b> missed opportunities logged.</p>\n  </header>\n\n  <div class=\"rv-tabrow\">\n  <div class=\"rv-tabs\" role=\"tablist\" id=\"tabs\">\n    <button type=\"button\" role=\"tab\" data-tab=\"review\" aria-selected=\"true\">Review</button>\n    <button type=\"button\" role=\"tab\" data-tab=\"trend\" aria-selected=\"false\">Trend</button>\n    <button type=\"button\" role=\"tab\" data-tab=\"tags\" aria-selected=\"false\">Tags</button>\n  </div>\n  <span class=\"rv-chip grey\" id=\"rv-sync\">Loading\u2026</span>\n</div>\n\n  <div class=\"rv-bar\" id=\"period-bar\">\n    <div class=\"rv-seg\" role=\"group\" aria-label=\"View by\">\n      <button type=\"button\" data-mode=\"week\" aria-pressed=\"true\">Week</button>\n      <button type=\"button\" data-mode=\"month\" aria-pressed=\"false\">Month</button>\n    </div>\n    <button type=\"button\" class=\"rv-btn\" data-step=\"-1\" aria-label=\"Previous period\">\u2039</button>\n    <select class=\"dash-select\" data-draw=\"period\" aria-label=\"Period\" data-source=\"periods\"></select>\n    <button type=\"button\" class=\"rv-btn\" data-step=\"1\" aria-label=\"Next period\">\u203a</button>\n    <button type=\"button\" class=\"rv-btn primary\" data-today=\"1\">This week</button>\n  </div>\n\n  <section class=\"rv-sec\" id=\"trend\" hidden>\n    <h2>Trend \u2014 every week (or month) of 2026</h2>\n    <p class=\"rv-why\">Read down the columns to see whether each number is improving. \u25b2\u25bc compare with the row above; the 4-period win rate smooths out single weeks. Use Week / Month above to switch. Click a row to open that period on the Review tab.</p>\n    <div class=\"rv-tw rv-trendwrap\"><table class=\"rv-t rv-trend\" data-source=\"trendtable\" data-row-key=\"period\"><thead data-draw=\"trendhead\"></thead><tbody data-draw=\"trendtbl\"></tbody></table></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"performance\">\n    <h2>1. Performance Summary</h2>\n    <p class=\"rv-why\">Did the edge play out, and was execution efficient? Change is against the previous period; avg is the 4 periods before.</p>\n    <div class=\"rv-kpis\" data-draw=\"kpis\" data-source=\"kpi\" data-fetchpriority=\"high\"></div>\n    <p class=\"rv-why\" data-draw=\"tzpl\" data-source=\"tzpl\" hidden></p>\n    <div class=\"rv-grid2\">\n      <div>\n        <h3 id=\"daily-title\">P&amp;L by day (week) or by week (month)</h3>\n        <div class=\"rv-chart\" id=\"daily-chart\" data-draw=\"daily\" data-source=\"daily\"></div>\n      </div>\n      <div>\n        <h3 id=\"trend-title\">Net P&amp;L, every period in 2026</h3>\n        <div class=\"rv-chart\" id=\"trend-chart\" data-draw=\"trend\" data-source=\"periods\"></div>\n      </div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-perf\">Did the edge play out? Execution comments</label><textarea id=\"n-perf\" data-note=\"perf\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"tradelist\">\n    <h2>Trades this period</h2>\n    <p class=\"rv-why\">Every trade counted in the figures above, newest first. A trade belongs to the period it <b>closed</b> in \u2014 so one opened late in a month shows up in the next, which is why a date filter on TradeZella can show a different count.</p>\n    <div class=\"rv-tw\" data-draw=\"tradelist\" data-source=\"tradelist\"></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"quality\">\n    <h2>2. Trade Quality Assessment</h2>\n    <p class=\"rv-why\">Isolates process errors from strategy issues. Counts are trades carrying each tag; \"prev\" is the previous period.</p>\n    <div class=\"rv-tagblock\" id=\"cat-entry\"><h3>Trade Entry Mistakes</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Entry Mistakes\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-entry\">Refinements / changes</label><textarea id=\"n-entry\" data-note=\"entry\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-zone\"><h3>Zone Selection</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Zone Selection\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-zone\">Refinements / changes</label><textarea id=\"n-zone\" data-note=\"zone\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-exit\"><h3>Trade Exit Mistakes</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Exit Mistakes\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-exit\">Refinements / changes</label><textarea id=\"n-exit\" data-note=\"exit\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-edge\"><h3>Trading Edge \u2014 4H and 1D</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">4H</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trading Edge - 4H\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">1D</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trading Edge - 1D\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-edge\">Refinements / changes</label><textarea id=\"n-edge\" data-note=\"edge\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-refine\"><h3>Refinements \u2014 direction, zone, trade management</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Direction</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Direction\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Zone</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Zone\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Trade management</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Trade Management\" data-short=\"1\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-refine\">Refinements / changes</label><textarea id=\"n-refine\" data-note=\"refine\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-timing\"><h3>Entry timing and trade rating</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Timing</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Optimal Trade Entry Timing\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Rating</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Rating\" data-short=\"1\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-session\">Trade session assessment / rating comments</label><textarea id=\"n-session\" data-note=\"session\"></textarea></div></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"psychology\">\n    <h2>3. Psychological Review</h2>\n    <p class=\"rv-why\">Psychology is often the root of underperformance.</p>\n    <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">State of mind</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"State of Mind / Emotional Factors\"></tbody></table></div>\n    <div class=\"rv-note\"><label for=\"n-emotion\">What emotional patterns emerged (fear, greed, hesitation, frustration)?</label><textarea id=\"n-emotion\" data-note=\"emotion\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-impulse\">Were there moments of impulsivity or rule-breaking?</label><textarea id=\"n-impulse\" data-note=\"impulse\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-external\">Did any external factors (fatigue, stress, life) affect your focus?</label><textarea id=\"n-external\" data-note=\"external\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-volume\">Were you overtrading or undertrading?</label><textarea id=\"n-volume\" data-note=\"volume\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"strategy\">\n    <h2>4. Strategy Effectiveness</h2>\n    <p class=\"rv-why\">Strategy tuning beats gut trading long-term. Sessions are Melbourne entry time.</p>\n    <div class=\"rv-grid2\">\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Strategy</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"strategy\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Session</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"session\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Pair</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"pair\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Direction</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"side\"></tbody></table></div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-setups\">Which setups worked best? Which failed?</label><textarea id=\"n-setups\" data-note=\"setups\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-conditions\">Were certain timeframes or market conditions more favourable?</label><textarea id=\"n-conditions\" data-note=\"conditions\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-analysis\">Was your analysis aligned with market structure and sentiment?</label><textarea id=\"n-analysis\" data-note=\"analysis\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-adapt\">Did you adapt to volatility, news events, or changing conditions?</label><textarea id=\"n-adapt\" data-note=\"adapt\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"missed\">\n    <h2>5. Missed Opportunities and Watchlist</h2>\n    <p class=\"rv-why\">From your MO Tracker sheet. A trade counts as planned when its pair was on the watchlist that day.</p>\n    <p class=\"rv-why\" data-draw=\"mo-empty\" hidden></p>\n    <div class=\"rv-funnel\">\n      <div class=\"rv-kpi\"><div class=\"l\">MOs logged</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"mos\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=mos\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">MOs per trade taken</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"perTaken\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=perTaken\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Prep rate (MOs on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"prep\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=prep\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Pairs watchlisted (pair-days)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"watched\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=watched\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Planned trades (on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"planned\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=planned\">\u2014</div><div class=\"c\">win rate <span data-draw=\"mo-v\" data-k=\"plannedWr\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=plannedWr\">\u2014</span> \u00b7 P&amp;L <span data-draw=\"mo-v\" data-k=\"plannedPl\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=plannedPl\">\u2014</span></div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Off-plan trades (not on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"offplan\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplan\">\u2014</div><div class=\"c\">win rate <span data-draw=\"mo-v\" data-k=\"offplanWr\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplanWr\">\u2014</span> \u00b7 P&amp;L <span data-draw=\"mo-v\" data-k=\"offplanPl\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplanPl\">\u2014</span></div></div>\n    </div>\n    <div class=\"rv-grid2\">\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"mobreak\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Session missed</th><th data-field=\"count\">MOs</th><th data-field=\"share\">Share</th></tr></thead><tbody data-draw=\"mob\" data-dim=\"session\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"mobreak\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Pair missed</th><th data-field=\"count\">MOs</th><th data-field=\"share\">Share</th></tr></thead><tbody data-draw=\"mob\" data-dim=\"pair\"></tbody></table></div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"by-setup\"><h3>Missed vs taken, by setup</h3>\n      <p class=\"rv-why\">MOs and trades taken come from the Suite. TradeZella trades, win % and P&amp;L come from the strategy each code maps to on the Setups tab. Capture % = taken \u00f7 (taken + missed). STP, LMT and 5M strategies cover both zone and breakout, so they're shown combined.</p>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"bysetup\" data-row-key=\"key\"><thead><tr><th data-field=\"label\">Setup</th><th data-field=\"mos\">MOs</th><th data-field=\"taken\">Taken</th><th data-field=\"capture\">Capture %</th><th data-field=\"tzTrades\">TradeZella trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"topReason\">Top reason missed</th></tr></thead><tbody data-draw=\"bysetup\"></tbody></table></div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"remedies\"><h3>Remedies</h3>\n      <p class=\"rv-why\">From MOs logged with a remedy (Suite update, Dec 2026 onward). Prev = previous period; avg = the 4 periods before.</p>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"remedies\" data-row-key=\"rm\"><thead><tr><th data-field=\"rm\">Remedy</th><th data-field=\"cur\">This period</th><th data-field=\"prev\">Prev</th><th data-field=\"avg4\">4-period avg</th></tr></thead><tbody data-draw=\"remedies\"></tbody></table></div>\n        <div class=\"rv-funnel\">\n          <div class=\"rv-kpi\"><div class=\"l\">Hesitations</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=hes\">\u2014</div><div class=\"c\">top cause <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=hesTop\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">Avg pips short</div><div class=\"v\" data-draw=\"kv\" data-fmt=\"pips\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=pipsAvg\">\u2014</div><div class=\"c\">median <span data-draw=\"kv\" data-fmt=\"pips\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=pipsMed\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">No-retest misses</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=noret\">\u2014</div><div class=\"c\">less than half retraced <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=noretLT50\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">MOs with a remedy</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=withRm\">\u2014</div><div class=\"c\">of <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=mos\">\u2014</span> MOs logged</div></div>\n        </div>\n      </div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"next-session\"><h3>Waiting for New York: did it pay?</h3>\n      <p class=\"rv-why\">MOs missed while waiting for the next session (hesitation cause NEXT-SESSION) vs taken trades tagged \"5. stopped out by next-session sweep\" in TradeZella. More waits than sweeps means waiting is costing you.</p>\n      <div class=\"rv-funnel\">\n        <div class=\"rv-kpi\"><div class=\"l\">Waited and missed \u00b7 this period</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=waitedP\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Took it and got swept \u00b7 this period</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=sweptP\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Waited and missed \u00b7 2026</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=waitedY\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Took it and got swept \u00b7 2026</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=sweptY\">\u2014</div></div>\n      </div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-mo\">What was missed, why, at what time, and how can it be picked up next time?</label><textarea id=\"n-mo\" data-note=\"mo\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"lessons\">\n    <h2>6. Key Lessons &amp; Adjustments</h2>\n    <p class=\"rv-why\">Without conscious learning, you're just accumulating chart time \u2014 not experience.</p>\n    <div id=\"prev-goals-box\"><h3>Goals you set last period</h3><p class=\"rv-prev\" data-draw=\"prevgoals\" data-source=\"reviews\">\u2014</p></div>\n    <div class=\"rv-note\"><label for=\"n-pos\">Top 1\u20132 positives</label><textarea id=\"n-pos\" data-note=\"positives\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-les\">Top 1\u20132 lessons</label><textarea id=\"n-les\" data-note=\"lessons\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-avoid\">Specific mistakes to avoid next period</label><textarea id=\"n-avoid\" data-note=\"avoid\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-chg\">Changes to rules, setups, or journaling habits</label><textarea id=\"n-chg\" data-note=\"changes\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-goals\">Goals for the coming period</label><textarea id=\"n-goals\" data-note=\"goals\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"tags-tab\" hidden>\n    <h2>Tags \u2014 every tag, week by week</h2>\n    <p class=\"rv-why\">Grouped in your TradeZella order. Each number is the trades carrying that tag, counted in the week (or month) the trade closed. Green = those trades made money, red = they lost; hover for win % and P&amp;L. \u2605 pins a tag as a column in the Trend table on the Review tab. Click a column heading to select that period.</p>\n    <p class=\"rv-bad\" id=\"pin-msg\" hidden>That pin wasn\u2019t saved.</p>\n    <div class=\"rv-mx\" id=\"tag-matrix\" data-draw=\"tagmatrix\" data-source=\"tagmatrix\"></div>\n  </section>\n\n  <div class=\"rv-save\" id=\"save-bar\">\n    <span class=\"rv-chip grey\" id=\"rv-sendstate\"></span>\n    <!-- the dashboard's own sent-line is replaced by #rv-sendstate above,\n         which covers all five save/send states from the spec -->\n    <span class=\"rv-tz\" data-tzmsg=\"sending\" hidden>Sending to TradeZella\u2026</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"empty\" hidden>Nothing to send yet: add a comment first.</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"nomcp\" hidden>TradeZella isn\u2019t available in this view. Open the dashboard in Claude and try again.</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"failed\" hidden>Couldn\u2019t send to TradeZella. Your notes are still saved here; try again.</span>\n    <span class=\"rv-good\" data-msg=\"saved\" hidden>Notes saved.</span>\n    <span class=\"rv-bad\" data-msg=\"failed\" hidden>That wasn\u2019t saved.</span>\n    <span data-msg=\"dirty\" hidden>Unsaved changes</span>\n    <button type=\"button\" class=\"rv-btn\" id=\"save-notes\">Save notes</button>\n    <button type=\"button\" class=\"rv-btn primary\" id=\"send-tz\">Send to TradeZella</button>\n  </div>\n</div>";
+var RV_MARKUP = "<div class=\"rv\" id=\"review\">\n  <header id=\"top\">\n    <h1 class=\"rv-title\">MCJ Trading Review</h1>\n    <p class=\"rv-take\">Net P&amp;L <b data-draw=\"t-pl\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=pl\" class=\"dash-skeleton\">\u2014</b> from <b data-draw=\"t-n\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=trades\" class=\"dash-skeleton\">\u2014</b> trades, win rate <b data-draw=\"t-wr\" data-source=\"kpi\" data-field=\"cur\" data-where=\"metric=wr\" class=\"dash-skeleton\">\u2014</b>, and <b data-draw=\"t-mo\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=mos\" class=\"dash-skeleton\">\u2014</b> missed opportunities logged.</p>\n  </header>\n\n  <div class=\"rv-tabrow\">\n  <div class=\"rv-tabs\" role=\"tablist\" id=\"tabs\">\n    <button type=\"button\" role=\"tab\" data-tab=\"review\" aria-selected=\"true\">Review</button>\n    <button type=\"button\" role=\"tab\" data-tab=\"trend\" aria-selected=\"false\">Trend</button>\n    <button type=\"button\" role=\"tab\" data-tab=\"tags\" aria-selected=\"false\">Tags</button>\n  </div>\n  <span class=\"rv-chip grey\" id=\"rv-sync\">Loading\u2026</span>\n</div>\n\n  <div class=\"rv-bar\" id=\"period-bar\">\n    <div class=\"rv-seg\" role=\"group\" aria-label=\"View by\">\n      <button type=\"button\" data-mode=\"week\" aria-pressed=\"true\">Week</button>\n      <button type=\"button\" data-mode=\"month\" aria-pressed=\"false\">Month</button>\n    </div>\n    <button type=\"button\" class=\"rv-btn\" data-step=\"-1\" aria-label=\"Previous period\">\u2039</button>\n    <select class=\"dash-select\" data-draw=\"period\" aria-label=\"Period\" data-source=\"periods\"></select>\n    <button type=\"button\" class=\"rv-btn\" data-step=\"1\" aria-label=\"Next period\">\u203a</button>\n    <button type=\"button\" class=\"rv-btn primary\" data-today=\"1\">This week</button>\n  </div>\n\n  <section class=\"rv-sec\" id=\"trend\" hidden>\n    <h2>Trend \u2014 every week (or month) of 2026</h2>\n    <p class=\"rv-why\">Read down the columns to see whether each number is improving. \u25b2\u25bc compare with the row above; the 4-period win rate smooths out single weeks. Use Week / Month above to switch. Click a row to open that period on the Review tab.</p>\n    <div class=\"rv-tw rv-trendwrap\"><table class=\"rv-t rv-trend\" data-source=\"trendtable\" data-row-key=\"period\"><thead data-draw=\"trendhead\"></thead><tbody data-draw=\"trendtbl\"></tbody></table></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"performance\">\n    <h2>1. Performance Summary</h2>\n    <p class=\"rv-why\">Did the edge play out, and was execution efficient? Change is against the previous period; avg is the 4 periods before.</p>\n    <div class=\"rv-kpis\" data-draw=\"kpis\" data-source=\"kpi\" data-fetchpriority=\"high\"></div>\n    <p class=\"rv-why\" data-draw=\"tzpl\" data-source=\"tzpl\" hidden></p>\n    <div class=\"rv-grid2\">\n      <div>\n        <h3 id=\"daily-title\">P&amp;L by day (week) or by week (month)</h3>\n        <div class=\"rv-chart\" id=\"daily-chart\" data-draw=\"daily\" data-source=\"daily\"></div>\n      </div>\n      <div>\n        <h3 id=\"trend-title\">Net P&amp;L, every period in 2026</h3>\n        <div class=\"rv-chart\" id=\"trend-chart\" data-draw=\"trend\" data-source=\"periods\"></div>\n      </div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-perf\">Did the edge play out? Execution comments</label><textarea id=\"n-perf\" data-note=\"perf\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"tradelist\">\n    <h2>Trades this period</h2>\n    <p class=\"rv-why\">Every trade counted in the figures above, newest first. A trade belongs to the period it <b>closed</b> in \u2014 so one opened late in a month shows up in the next, which is why a date filter on TradeZella can show a different count.</p>\n    <div class=\"rv-tw\" data-draw=\"tradelist\" data-source=\"tradelist\"></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"setupq\">\n    <h2>Setup quality vs outcome</h2>\n    <p class=\"rv-why\">What you judged at entry, against what the trade actually did. Built from the checklist context captured when each trade was opened, joined on the MT5 ticket.</p>\n    <div data-draw=\"setupq\" data-source=\"setupq\"></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"quality\">\n    <h2>2. Trade Quality Assessment</h2>\n    <p class=\"rv-why\">Isolates process errors from strategy issues. Counts are trades carrying each tag; \"prev\" is the previous period.</p>\n    <div class=\"rv-tagblock\" id=\"cat-entry\"><h3>Trade Entry Mistakes</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Entry Mistakes\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-entry\">Refinements / changes</label><textarea id=\"n-entry\" data-note=\"entry\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-zone\"><h3>Zone Selection</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Zone Selection\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-zone\">Refinements / changes</label><textarea id=\"n-zone\" data-note=\"zone\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-exit\"><h3>Trade Exit Mistakes</h3><div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Tag</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Exit Mistakes\"></tbody></table></div>\n      <div class=\"rv-note\"><label for=\"n-exit\">Refinements / changes</label><textarea id=\"n-exit\" data-note=\"exit\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-edge\"><h3>Trading Edge \u2014 4H and 1D</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">4H</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trading Edge - 4H\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">1D</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trading Edge - 1D\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-edge\">Refinements / changes</label><textarea id=\"n-edge\" data-note=\"edge\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-refine\"><h3>Refinements \u2014 direction, zone, trade management</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Direction</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Direction\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Zone</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Zone\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Trade management</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Refinements - Trade Management\" data-short=\"1\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-refine\">Refinements / changes</label><textarea id=\"n-refine\" data-note=\"refine\"></textarea></div></div>\n    <div class=\"rv-tagblock\" id=\"cat-timing\"><h3>Entry timing and trade rating</h3>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Timing</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Optimal Trade Entry Timing\" data-short=\"1\"></tbody></table></div>\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">Rating</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"Trade Rating\" data-short=\"1\"></tbody></table></div>\n      </div>\n      <div class=\"rv-note\"><label for=\"n-session\">Trade session assessment / rating comments</label><textarea id=\"n-session\" data-note=\"session\"></textarea></div></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"psychology\">\n    <h2>3. Psychological Review</h2>\n    <p class=\"rv-why\">Psychology is often the root of underperformance.</p>\n    <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"tagtable\" data-row-key=\"cat,tag\"><thead><tr><th data-field=\"tag\">State of mind</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"prevTrades\">Prev</th></tr></thead><tbody data-draw=\"tags\" data-cat=\"State of Mind / Emotional Factors\"></tbody></table></div>\n    <div class=\"rv-note\"><label for=\"n-emotion\">What emotional patterns emerged (fear, greed, hesitation, frustration)?</label><textarea id=\"n-emotion\" data-note=\"emotion\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-impulse\">Were there moments of impulsivity or rule-breaking?</label><textarea id=\"n-impulse\" data-note=\"impulse\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-external\">Did any external factors (fatigue, stress, life) affect your focus?</label><textarea id=\"n-external\" data-note=\"external\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-volume\">Were you overtrading or undertrading?</label><textarea id=\"n-volume\" data-note=\"volume\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"strategy\">\n    <h2>4. Strategy Effectiveness</h2>\n    <p class=\"rv-why\">Strategy tuning beats gut trading long-term. Sessions are Melbourne entry time.</p>\n    <div class=\"rv-grid2\">\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Strategy</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"strategy\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Session</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"session\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Pair</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"pair\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"breakdown\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Direction</th><th data-field=\"trades\">Trades</th><th data-field=\"wr\">Win %</th><th data-field=\"avgR\">Avg R</th><th data-field=\"pl\">Net P&amp;L</th></tr></thead><tbody data-draw=\"bd\" data-dim=\"side\"></tbody></table></div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-setups\">Which setups worked best? Which failed?</label><textarea id=\"n-setups\" data-note=\"setups\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-conditions\">Were certain timeframes or market conditions more favourable?</label><textarea id=\"n-conditions\" data-note=\"conditions\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-analysis\">Was your analysis aligned with market structure and sentiment?</label><textarea id=\"n-analysis\" data-note=\"analysis\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-adapt\">Did you adapt to volatility, news events, or changing conditions?</label><textarea id=\"n-adapt\" data-note=\"adapt\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"missed\">\n    <h2>5. Missed Opportunities and Watchlist</h2>\n    <p class=\"rv-why\">From your MO Tracker sheet. A trade counts as planned when its pair was on the watchlist that day.</p>\n    <p class=\"rv-why\" data-draw=\"mo-empty\" hidden></p>\n    <div class=\"rv-funnel\">\n      <div class=\"rv-kpi\"><div class=\"l\">MOs logged</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"mos\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=mos\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">MOs per trade taken</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"perTaken\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=perTaken\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Prep rate (MOs on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"prep\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=prep\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Pairs watchlisted (pair-days)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"watched\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=watched\">\u2014</div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Planned trades (on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"planned\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=planned\">\u2014</div><div class=\"c\">win rate <span data-draw=\"mo-v\" data-k=\"plannedWr\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=plannedWr\">\u2014</span> \u00b7 P&amp;L <span data-draw=\"mo-v\" data-k=\"plannedPl\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=plannedPl\">\u2014</span></div></div>\n      <div class=\"rv-kpi\"><div class=\"l\">Off-plan trades (not on watchlist)</div><div class=\"v\" data-draw=\"mo-v\" data-k=\"offplan\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplan\">\u2014</div><div class=\"c\">win rate <span data-draw=\"mo-v\" data-k=\"offplanWr\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplanWr\">\u2014</span> \u00b7 P&amp;L <span data-draw=\"mo-v\" data-k=\"offplanPl\" data-source=\"mo\" data-field=\"value\" data-where=\"metric=offplanPl\">\u2014</span></div></div>\n    </div>\n    <div class=\"rv-grid2\">\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"mobreak\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Session missed</th><th data-field=\"count\">MOs</th><th data-field=\"share\">Share</th></tr></thead><tbody data-draw=\"mob\" data-dim=\"session\"></tbody></table></div>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"mobreak\" data-row-key=\"dim,key\"><thead><tr><th data-field=\"key\">Pair missed</th><th data-field=\"count\">MOs</th><th data-field=\"share\">Share</th></tr></thead><tbody data-draw=\"mob\" data-dim=\"pair\"></tbody></table></div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"by-setup\"><h3>Missed vs taken, by setup</h3>\n      <p class=\"rv-why\">MOs and trades taken come from the Suite. TradeZella trades, win % and P&amp;L come from the strategy each code maps to on the Setups tab. Capture % = taken \u00f7 (taken + missed). STP, LMT and 5M strategies cover both zone and breakout, so they're shown combined.</p>\n      <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"bysetup\" data-row-key=\"key\"><thead><tr><th data-field=\"label\">Setup</th><th data-field=\"mos\">MOs</th><th data-field=\"taken\">Taken</th><th data-field=\"capture\">Capture %</th><th data-field=\"tzTrades\">TradeZella trades</th><th data-field=\"wr\">Win %</th><th data-field=\"pl\">Net P&amp;L</th><th data-field=\"topReason\">Top reason missed</th></tr></thead><tbody data-draw=\"bysetup\"></tbody></table></div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"remedies\"><h3>Remedies</h3>\n      <p class=\"rv-why\">From MOs logged with a remedy (Suite update, Dec 2026 onward). Prev = previous period; avg = the 4 periods before.</p>\n      <div class=\"rv-grid2\">\n        <div class=\"rv-tw\"><table class=\"rv-t\" data-source=\"remedies\" data-row-key=\"rm\"><thead><tr><th data-field=\"rm\">Remedy</th><th data-field=\"cur\">This period</th><th data-field=\"prev\">Prev</th><th data-field=\"avg4\">4-period avg</th></tr></thead><tbody data-draw=\"remedies\"></tbody></table></div>\n        <div class=\"rv-funnel\">\n          <div class=\"rv-kpi\"><div class=\"l\">Hesitations</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=hes\">\u2014</div><div class=\"c\">top cause <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=hesTop\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">Avg pips short</div><div class=\"v\" data-draw=\"kv\" data-fmt=\"pips\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=pipsAvg\">\u2014</div><div class=\"c\">median <span data-draw=\"kv\" data-fmt=\"pips\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=pipsMed\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">No-retest misses</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=noret\">\u2014</div><div class=\"c\">less than half retraced <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=noretLT50\">\u2014</span></div></div>\n          <div class=\"rv-kpi\"><div class=\"l\">MOs with a remedy</div><div class=\"v\" data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=withRm\">\u2014</div><div class=\"c\">of <span data-draw=\"kv\" data-source=\"remkpi\" data-field=\"value\" data-where=\"metric=mos\">\u2014</span> MOs logged</div></div>\n        </div>\n      </div>\n    </div>\n    <div class=\"rv-tagblock\" id=\"next-session\"><h3>Waiting for New York: did it pay?</h3>\n      <p class=\"rv-why\">MOs missed while waiting for the next session (hesitation cause NEXT-SESSION) vs taken trades tagged \"5. stopped out by next-session sweep\" in TradeZella. More waits than sweeps means waiting is costing you.</p>\n      <div class=\"rv-funnel\">\n        <div class=\"rv-kpi\"><div class=\"l\">Waited and missed \u00b7 this period</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=waitedP\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Took it and got swept \u00b7 this period</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=sweptP\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Waited and missed \u00b7 2026</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=waitedY\">\u2014</div></div>\n        <div class=\"rv-kpi\"><div class=\"l\">Took it and got swept \u00b7 2026</div><div class=\"v\" data-draw=\"kv\" data-source=\"nextsess\" data-field=\"value\" data-where=\"metric=sweptY\">\u2014</div></div>\n      </div>\n    </div>\n    <div class=\"rv-note\"><label for=\"n-mo\">What was missed, why, at what time, and how can it be picked up next time?</label><textarea id=\"n-mo\" data-note=\"mo\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"lessons\">\n    <h2>6. Key Lessons &amp; Adjustments</h2>\n    <p class=\"rv-why\">Without conscious learning, you're just accumulating chart time \u2014 not experience.</p>\n    <div id=\"prev-goals-box\"><h3>Goals you set last period</h3><p class=\"rv-prev\" data-draw=\"prevgoals\" data-source=\"reviews\">\u2014</p></div>\n    <div class=\"rv-note\"><label for=\"n-pos\">Top 1\u20132 positives</label><textarea id=\"n-pos\" data-note=\"positives\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-les\">Top 1\u20132 lessons</label><textarea id=\"n-les\" data-note=\"lessons\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-avoid\">Specific mistakes to avoid next period</label><textarea id=\"n-avoid\" data-note=\"avoid\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-chg\">Changes to rules, setups, or journaling habits</label><textarea id=\"n-chg\" data-note=\"changes\"></textarea></div>\n    <div class=\"rv-note\"><label for=\"n-goals\">Goals for the coming period</label><textarea id=\"n-goals\" data-note=\"goals\"></textarea></div>\n  </section>\n\n  <section class=\"rv-sec\" id=\"tags-tab\" hidden>\n    <h2>Tags \u2014 every tag, week by week</h2>\n    <p class=\"rv-why\">Grouped in your TradeZella order. Each number is the trades carrying that tag, counted in the week (or month) the trade closed. Green = those trades made money, red = they lost; hover for win % and P&amp;L. \u2605 pins a tag as a column in the Trend table on the Review tab. Click a column heading to select that period.</p>\n    <p class=\"rv-bad\" id=\"pin-msg\" hidden>That pin wasn\u2019t saved.</p>\n    <div class=\"rv-mx\" id=\"tag-matrix\" data-draw=\"tagmatrix\" data-source=\"tagmatrix\"></div>\n  </section>\n\n  <div class=\"rv-save\" id=\"save-bar\">\n    <span class=\"rv-chip grey\" id=\"rv-sendstate\"></span>\n    <!-- the dashboard's own sent-line is replaced by #rv-sendstate above,\n         which covers all five save/send states from the spec -->\n    <span class=\"rv-tz\" data-tzmsg=\"sending\" hidden>Sending to TradeZella\u2026</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"empty\" hidden>Nothing to send yet: add a comment first.</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"nomcp\" hidden>TradeZella isn\u2019t available in this view. Open the dashboard in Claude and try again.</span>\n    <span class=\"rv-tz rv-bad\" data-tzmsg=\"failed\" hidden>Couldn\u2019t send to TradeZella. Your notes are still saved here; try again.</span>\n    <span class=\"rv-good\" data-msg=\"saved\" hidden>Notes saved.</span>\n    <span class=\"rv-bad\" data-msg=\"failed\" hidden>That wasn\u2019t saved.</span>\n    <span data-msg=\"dirty\" hidden>Unsaved changes</span>\n    <button type=\"button\" class=\"rv-btn\" id=\"save-notes\">Save notes</button>\n    <button type=\"button\" class=\"rv-btn primary\" id=\"send-tz\">Send to TradeZella</button>\n  </div>\n</div>";
 
 var RV = {
   url: null,
@@ -1557,6 +1795,50 @@ function rvFeed() {
   dash.setRows('pins', pins.map(function (t) { return { tag: t }; }));
 }
 
+/* ---- Executions context ----------------------------------------------
+   The Worker holds what the checklist captured at entry, keyed by MT5
+   ticket. TradeZella carries the same ticket as external_trade_id, so the
+   two join exactly. These two constants must match mcj-live-risk.js, which
+   talks to the same Worker; tests/review-port.mjs asserts they do rather
+   than trusting this comment. */
+var RV_WORKER  = 'https://fx-proxy.mwwakista.workers.dev';
+var RV_API_KEY = 'mcj-trading-secret-8271-kj';
+
+var RV_EXEC = { from: null, to: null, rows: [], state: 'idle', error: null };
+
+function rvFetchExec(from, to) {
+  if (RV_EXEC.state === 'loading' && RV_EXEC.from === from && RV_EXEC.to === to) return Promise.resolve();
+  if (RV_EXEC.state === 'ok' && RV_EXEC.from === from && RV_EXEC.to === to) return Promise.resolve();
+  RV_EXEC = { from: from, to: to, rows: [], state: 'loading', error: null };
+  var url = RV_WORKER + '/executions?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to);
+  return fetch(url, { headers: { 'Content-Type': 'application/json', 'X-MCJ-Key': RV_API_KEY } })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (d) {
+      RV_EXEC.rows = Array.isArray(d && d.trades) ? d.trades : [];
+      RV_EXEC.state = 'ok';
+      dash.setRows('exec', RV_EXEC.rows);
+      dash.redraw();
+    })
+    .catch(function (e) {
+      RV_EXEC.state = 'error';
+      RV_EXEC.error = e.message || String(e);
+      dash.setRows('exec', []);
+      dash.redraw();
+    });
+}
+
+/* The context window follows the period being viewed, but a trade's context
+   was captured when it OPENED, which can be before the period starts. Reach
+   back far enough to catch a trade carried in. */
+function rvExecWindow() {
+  var s = MCJ.sel(dash.params());
+  var from = MCJ.addDays(s.start, -120);
+  return { from: from, to: s.end };
+}
+
 /* ---- sync badge ------------------------------------------------------- */
 function rvBadge() {
   var el = document.getElementById('rv-sync');
@@ -1653,6 +1935,8 @@ function rvWire(host) {
 function rvPaintControls() {
   var host = document.getElementById('panel-review');
   if (!host) return;
+  var w = rvExecWindow();
+  rvFetchExec(w.from, w.to);
   var p = dash.params();
   [].forEach.call(host.querySelectorAll('[data-mode]'), function (b) {
     b.setAttribute('aria-pressed', String(b.dataset.mode === p.mode));
@@ -1761,6 +2045,7 @@ var MCJReview = {
       rvPaintControls();
       MCJnotes.fill(true);
     });
+    dash.setRows('exec', []);
   },
   reload: function () { return rvLoad().then(function () { dash.redraw(); rvBadge(); }); },
   refresh: function () {

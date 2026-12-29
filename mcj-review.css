@@ -74,3 +74,11 @@
 #review-app.on{display:block}
 #review-app #panel-review{display:block;padding:18px}
 #panel-review .rv-tzpl{border-left:3px solid var(--amber);padding-left:10px}
+
+/* Setup quality vs outcome */
+#panel-review .rv-sq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));
+  gap:var(--cds-gap-lg)}
+#panel-review .rv-sq-grid h3{margin:0 0 2px;font-size:var(--cds-font-size-body);
+  font-weight:var(--cds-font-weight-medium);color:var(--text1)}
+#panel-review .rv-sq-sub{margin:0 0 8px;font-size:var(--cds-font-size-caption);color:var(--text3)}
+#panel-review .rv-cov{font-size:var(--cds-font-size-caption);color:var(--text2);margin:0 0 14px}
