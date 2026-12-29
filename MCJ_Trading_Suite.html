@@ -2469,7 +2469,6 @@ body{padding-top:38px !important}
   <button class="nav-tab" onclick="showTab('prep',this)">Analysis prep</button>
   <button class="nav-tab" onclick="showTab('risk',this)">Risk manager</button>
   <button class="nav-tab" onclick="showTab('weekly',this)">Weekly view</button>
-  <button class="nav-tab" onclick="showTab('review',this)">Trading review</button>
   <button class="nav-tab" onclick="showTab('fxbrief',this)">FX Brief</button>
   <button class="nav-tab" onclick="showTab('strategy',this)">My Strategy and Edge</button>
   <button class="nav-tab" onclick="showTab('config',this)">Points config</button>
@@ -2746,12 +2745,10 @@ body{padding-top:38px !important}
      MY STRATEGY AND EDGE TAB — rendered by renderStrategyTab()
      from STRATEGY_STATS. Checkboxes are not persisted.
 ══════════════════════════════════════════════════════ -->
-<!-- Trading review: the MCJ Trading Review dashboard, ported into the Suite.
-     mcj-review.js carries the dashboard's own calculation code unchanged, so
-     the figures here are the same ones it produced. Its CSS is scoped to
-     #panel-review because the dashboard uses short class names (.c .l .ok
-     .primary .v) that the rest of the Suite also uses. -->
-<div id="panel-review" class="panel"></div>
+<!-- Trading review is a TOP-LEVEL app, not an FX sub-tab: mcj-review.js
+     injects its button into #suite-switch and its own #review-app panel at
+     runtime, the same way mcj-live-risk.js adds Executions. Nothing for it
+     lives in this markup. -->
 
 <!-- FX Brief: read-only view of the daily fundamental brief. Every pixel
      below is rendered by mcj-fxbrief.js, the same module the pop-out window
@@ -3665,7 +3662,7 @@ body{padding-top:38px !important}
    script block, which showed up as a blank pair table and frozen clocks.
    Patching setItem once protects every call site, present and future.
 ══════════════════════════════════════════════════════════════════════ */
-window.MCJ_VERSION = '2026.12.29-review3';
+window.MCJ_VERSION = '2026.12.29-review4';
 (function(){
   window.__storageFail = 0;
   window.__storageErr  = null;
@@ -7112,18 +7109,6 @@ function showTab(id, el) {
   /* Mounted on first view, not at load: the brief costs a network call and
      most sessions never open this tab. Later visits just refresh. */
   if (id === 'fxbrief') showFxBrief();
-  if (id === 'review')  showTradingReview();
-}
-
-/* Same pattern as the brief: mounted on first view, because it costs a
-   network call and most sessions never open it. Later visits re-read the
-   Suite's own MO arrays so newly logged MOs show straight away. */
-var RV_MOUNTED = false;
-function showTradingReview() {
-  var host = document.getElementById('panel-review');
-  if (!host || typeof MCJReview === 'undefined') return;
-  if (!RV_MOUNTED) { RV_MOUNTED = true; MCJReview.mount(host); }
-  else MCJReview.refresh();
 }
 
 var FXB_MOUNTED = false;

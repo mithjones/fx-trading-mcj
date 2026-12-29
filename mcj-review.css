@@ -68,3 +68,9 @@
 #panel-review .rv-chart .rv-tick{fill:#6b737b;font-size:11px;font-family:inherit}
 #panel-review .rv-chart .rv-bar.pos{fill:#1a6b48}
 #panel-review .rv-chart .rv-bar.neg{fill:#b3453b}
+
+/* top-level app panel, shown only when its nav button is active */
+#review-app{display:none}
+#review-app.on{display:block}
+#review-app #panel-review{display:block;padding:18px}
+#panel-review .rv-tzpl{border-left:3px solid var(--amber);padding-left:10px}
